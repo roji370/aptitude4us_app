@@ -10,6 +10,10 @@ import '../services/firestore_service.dart';
 import '../services/content_update_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/logger.dart';
+// [DISABLED] Student progress tracking removed from the product.
+// import '../services/progress_service.dart';
+// import '../models/progress_models.dart';
+// import '../providers/progress_provider.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/route_transitions.dart';
 import '../widgets/protected_course_content.dart';
@@ -41,6 +45,13 @@ class _AssignedCoursesScreenState extends State<AssignedCoursesScreen> {
   // Search functionality
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+
+  // [DISABLED] Student progress tracking removed from the product.
+  // // ── Progress tracking — reads from ProgressProvider ──
+  // // Updated each build via context.watch; no local subscriptions.
+  // Map<String, CourseProgress> _courseProgressMap = {};
+  // double _examReadiness = 0;
+  // int _currentStreak = 0;
 
   @override
   void initState() {
@@ -301,6 +312,44 @@ class _AssignedCoursesScreenState extends State<AssignedCoursesScreen> {
                                 color: AppColors.onSurfaceVariant,
                               ),
                             ),
+                            // [DISABLED] Student progress tracking removed from the product.
+                            // // Course progress bar
+                            // Builder(
+                              // builder: (context) {
+                                // final progress = _courseProgressMap[course.id];
+                                // final pct = progress?.completionPercentage ?? 0;
+                                // if (pct <= 0) return const SizedBox.shrink();
+                                // return Padding(
+                                  // padding: const EdgeInsets.only(top: 6),
+                                  // child: Row(
+                                    // children: [
+                                      // Expanded(
+                                        // child: ClipRRect(
+                                          // borderRadius: BorderRadius.circular(4),
+                                          // child: LinearProgressIndicator(
+                                            // value: pct / 100,
+                                            // minHeight: 4,
+                                            // backgroundColor: AppColors.surfaceContainer,
+                                            // valueColor: AlwaysStoppedAnimation<Color>(
+                                              // pct >= 100 ? Colors.green : accentColor,
+                                            // ),
+                                          // ),
+                                        // ),
+                                      // ),
+                                      // const SizedBox(width: 8),
+                                      // Text(
+                                        // '${pct.round()}%',
+                                        // style: GoogleFonts.inter(
+                                          // fontSize: 11,
+                                          // fontWeight: FontWeight.w600,
+                                          // color: pct >= 100 ? Colors.green : accentColor,
+                                        // ),
+                                      // ),
+                                    // ],
+                                  // ),
+                                // );
+                              // },
+                            // ),
                           ],
                         ),
                       ),
@@ -615,6 +664,13 @@ class _AssignedCoursesScreenState extends State<AssignedCoursesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // [DISABLED] Student progress tracking removed from the product.
+    // // Read progress data from the centralized provider (auth-aware).
+    // final progressProvider = context.watch<ProgressProvider>();
+    // _courseProgressMap = progressProvider.courseProgressMap;
+    // _currentStreak = progressProvider.currentStreak;
+    // _examReadiness = progressProvider.examReadiness;
+
     // Track data generation — triggers silent reload on stale-resume.
     final dataGeneration = context.select<SessionProvider, int>(
       (s) => s.dataGeneration,
@@ -707,61 +763,67 @@ class _AssignedCoursesScreenState extends State<AssignedCoursesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Section
             Container(
               color: AppColors.surface,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Logo and Profile Row
+                  // ── Row 1: Logo + Brand name | Profile avatar ──
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Logo
+                      // Logo + Brand text
                       Row(
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(8),
                             child: Image.asset(
-                              'assets/logo.png',
-                              width: 32,
-                              height: 32,
+                              'assets/images/logo/app_logo.png',
+                              width: 36,
+                              height: 36,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => Container(
-                                width: 32,
-                                height: 32,
-                                color: AppColors.surfaceContainerLow,
-                                child: const Icon(Icons.school_rounded, size: 20, color: AppColors.primary),
+                              errorBuilder: (_, __, ___) => Image.asset(
+                                'assets/logo.png',
+                                width: 36,
+                                height: 36,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => Container(
+                                  width: 36,
+                                  height: 36,
+                                  color: AppColors.surfaceContainerLow,
+                                  child: const Icon(Icons.school_rounded, size: 22, color: AppColors.primary),
+                                ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'APTITUDE 4 US',
-                                style: GoogleFonts.inter(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.secondary,
-                                  letterSpacing: 0.5,
-                                ),
+                          const SizedBox(width: 10),
+                          RichText(
+                            text: TextSpan(
+                              style: GoogleFonts.inter(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                                letterSpacing: 0.3,
                               ),
-                              Text(
-                                'Home',
-                                style: GoogleFonts.inter(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primary,
+                              children: [
+                                const TextSpan(text: 'APTITUDE '),
+                                TextSpan(
+                                  text: '4',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.secondary,
+                                    letterSpacing: 0.3,
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const TextSpan(text: ' US'),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                      // Profile Picture
+                      // Profile Picture with online indicator
                       Stack(
                         children: [
                           Container(
@@ -811,72 +873,141 @@ class _AssignedCoursesScreenState extends State<AssignedCoursesScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 11),
-                  // Date and Greeting Row
-                  Row(
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Hi, $firstName',
-                            style: GoogleFonts.inter(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.onSurface,
-                              letterSpacing: -0.2,
+                  const SizedBox(height: 14),
+
+                  // ── Row 2: Greeting card ──
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // Greeting + Date
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  'Hi, $firstName',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.onSurface,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Text('👋', style: TextStyle(fontSize: 18)),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.calendar_today_rounded,
+                                  size: 14,
+                                  color: AppColors.secondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '$weekday $day $month',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    color: AppColors.onSurfaceVariant,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        // Sync / Refresh button
+                        Material(
+                          color: AppColors.surfaceContainer,
+                          borderRadius: BorderRadius.circular(24),
+                          child: InkWell(
+                            onTap: _refreshAccountData,
+                            borderRadius: BorderRadius.circular(24),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Icon(
+                                Icons.sync_rounded,
+                                size: 22,
+                                color: AppColors.onSurfaceVariant,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          const Text('👋', style: TextStyle(fontSize: 16)),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.calendar_today_rounded,
-                        size: 14,
-                        color: AppColors.secondary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '$weekday $day $month',
-                        style: GoogleFonts.inter(
-                          fontSize: 12,
-                          color: AppColors.onSurfaceVariant,
-                          fontWeight: FontWeight.w400,
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Greeting and Refresh
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const SizedBox(),
-                      Material(
-                        color: AppColors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(20),
-                        child: InkWell(
-                          onTap: _refreshAccountData,
-                          borderRadius: BorderRadius.circular(20),
-                          child: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Icon(
-                              Icons.sync_rounded,
-                              size: 20,
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 14),
-                  // Search Bar
+
+                  // [DISABLED] Student progress tracking removed from the product.
+                  // // ── Progress stats (streak & exam readiness) ──
+                  // if (_currentStreak > 0 || _examReadiness > 0)
+                    // Padding(
+                      // padding: const EdgeInsets.only(bottom: 14),
+                      // child: Row(
+                        // children: [
+                          // if (_currentStreak > 0) ...[
+                            // Container(
+                              // padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              // decoration: BoxDecoration(
+                                // color: Colors.orange.shade50,
+                                // borderRadius: BorderRadius.circular(20),
+                              // ),
+                              // child: Row(
+                                // mainAxisSize: MainAxisSize.min,
+                                // children: [
+                                  // const Text('🔥', style: TextStyle(fontSize: 14)),
+                                  // const SizedBox(width: 4),
+                                  // Text(
+                                    // '$_currentStreak day streak',
+                                    // style: GoogleFonts.inter(
+                                      // fontSize: 12,
+                                      // fontWeight: FontWeight.w600,
+                                      // color: Colors.orange.shade700,
+                                    // ),
+                                  // ),
+                                // ],
+                              // ),
+                            // ),
+                            // const SizedBox(width: 8),
+                          // ],
+                          // if (_examReadiness > 0)
+                            // Container(
+                              // padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              // decoration: BoxDecoration(
+                                // color: AppColors.primary.withOpacity(0.08),
+                                // borderRadius: BorderRadius.circular(20),
+                              // ),
+                              // child: Row(
+                                // mainAxisSize: MainAxisSize.min,
+                                // children: [
+                                  // const Text('📊', style: TextStyle(fontSize: 14)),
+                                  // const SizedBox(width: 4),
+                                  // Text(
+                                    // 'Exam Ready: ${_examReadiness.round()}%',
+                                    // style: GoogleFonts.inter(
+                                      // fontSize: 12,
+                                      // fontWeight: FontWeight.w600,
+                                      // color: AppColors.primary,
+                                    // ),
+                                  // ),
+                                // ],
+                              // ),
+                            // ),
+                        // ],
+                      // ),
+                    // ),
+
+                  // ── Row 3: Search Bar ──
                   TextField(
                     controller: _searchController,
                     onChanged: (value) {
