@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/auth_service.dart';
 import '../services/auth_persistence_service.dart';
+// [DISABLED] Student progress tracking removed from the product.
+// import '../providers/progress_provider.dart';
 import '../utils/app_colors.dart';
 import '../utils/logger.dart';
 import '../models/user_model.dart';
@@ -13,7 +15,7 @@ import '../utils/tab_notifier.dart';
 import '../providers/session_provider.dart';
 import 'chat_screen.dart';
 import 'community_chat_screen.dart';
-import 'past_questions_screen.dart';
+// import 'past_questions_screen.dart'; // Past Questions chat disabled
 import 'dart:async';
 import 'terms_conditions_screen.dart';
 
@@ -47,6 +49,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       Logger.e('Could not load app version: $e');
     }
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
   }
 
   Future<void> _logout() async {
@@ -209,6 +216,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
     final currentUserId = authService.currentUser?.uid;
+    // [DISABLED] Student progress tracking removed from the product.
+    // // Read progress from centralized provider — select only the fields
+    // // this screen needs to avoid rebuilds from unrelated progress changes.
+    // final examReadiness = context.select<ProgressProvider, double>(
+      // (p) => p.examReadiness,
+    // );
+    // final currentStreak = context.select<ProgressProvider, int>(
+      // (p) => p.currentStreak,
+    // );
+    // final totalCoursesCompleted = context.select<ProgressProvider, int>(
+      // (p) => p.totalCoursesCompleted,
+    // );
 
     if (currentUserId == null) {
       return Scaffold(
@@ -289,6 +308,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 children: [
                                   const SizedBox(height: 10),
 
+                                  // [DISABLED] Student progress tracking removed from the product.
+                                  // // Learning Progress Card
+                                  // if (currentStreak > 0 || examReadiness > 0 || totalCoursesCompleted > 0)
+                                  //   _buildProgressCard(currentStreak, examReadiness, totalCoursesCompleted),
+
                                   // Menu Items
                                   _buildMenuItem(
                                     context,
@@ -303,7 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   _buildMenuItem(
                                     context,
                                     Icons.person_outline,
-                                    'Student Details',
+                                    'Community Chat',
                                     () {
                                       AdaptiveNavigation.navigateTo(
                                         context: context,
@@ -311,18 +335,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       );
                                     },
                                   ),
-                                  const SizedBox(height: 10),
-                                  _buildMenuItem(
-                                    context,
-                                    Icons.quiz_outlined,
-                                    'Past Questions',
-                                    () {
-                                      AdaptiveNavigation.navigateTo(
-                                        context: context,
-                                        page: const PastQuestionsScreen(),
-                                      );
-                                    },
-                                  ),
+                                  // Past Questions chat - commented out
+                                  // const SizedBox(height: 10),
+                                  // _buildMenuItem(
+                                  //   context,
+                                  //   Icons.quiz_outlined,
+                                  //   'Past Questions',
+                                  //   () {
+                                  //     AdaptiveNavigation.navigateTo(
+                                  //       context: context,
+                                  //       page: const PastQuestionsScreen(),
+                                  //     );
+                                  //   },
+                                  // ),
                                   const SizedBox(height: 10),
                                   _buildMenuItem(
                                     context,
@@ -483,6 +508,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
+
+  // [DISABLED] Student progress tracking removed from the product.
+  // Widget _buildProgressCard(int currentStreak, double examReadiness, int totalCoursesCompleted) {
+    // return Container(
+      // margin: const EdgeInsets.only(bottom: 16),
+      // padding: const EdgeInsets.all(16),
+      // decoration: BoxDecoration(
+        // color: AppColors.surfaceContainerLowest,
+        // borderRadius: BorderRadius.circular(12),
+        // boxShadow: [
+          // BoxShadow(
+            // color: Colors.black.withOpacity(0.04),
+            // blurRadius: 8,
+            // offset: const Offset(0, 2),
+          // ),
+        // ],
+      // ),
+      // child: Column(
+        // crossAxisAlignment: CrossAxisAlignment.start,
+        // children: [
+          // Text(
+            // 'Learning Progress',
+            // style: GoogleFonts.inter(
+              // fontSize: 15,
+              // fontWeight: FontWeight.w600,
+              // color: AppColors.onSurface,
+            // ),
+          // ),
+          // const SizedBox(height: 14),
+          // Row(
+            // children: [
+              // _buildStatItem('🔥', 'Streak', '$currentStreak days'),
+              // _buildStatItem('📊', 'Exam Ready', '${examReadiness.round()}%'),
+              // _buildStatItem('🎓', 'Completed', '$totalCoursesCompleted'),
+            // ],
+          // ),
+        // ],
+      // ),
+    // );
+  // }
+
+  // [DISABLED] Student progress tracking removed from the product (only used by _buildProgressCard).
+  // Widget _buildStatItem(String emoji, String label, String value) {
+    // return Expanded(
+      // child: Column(
+        // children: [
+          // Text(emoji, style: const TextStyle(fontSize: 22)),
+          // const SizedBox(height: 4),
+          // Text(
+            // value,
+            // style: GoogleFonts.inter(
+              // fontSize: 16,
+              // fontWeight: FontWeight.w700,
+              // color: AppColors.onSurface,
+            // ),
+          // ),
+          // const SizedBox(height: 2),
+          // Text(
+            // label,
+            // style: GoogleFonts.inter(
+              // fontSize: 11,
+              // fontWeight: FontWeight.w400,
+              // color: AppColors.onSurfaceVariant,
+            // ),
+          // ),
+        // ],
+      // ),
+    // );
+  // }
 
   Widget _buildMenuItem(
     BuildContext context,
