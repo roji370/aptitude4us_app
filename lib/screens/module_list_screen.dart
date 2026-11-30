@@ -3,9 +3,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/course_model.dart';
 import '../models/module_model.dart';
+// [DISABLED] Student progress tracking removed from the product.
+// import '../models/progress_models.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/content_update_service.dart';
+// [DISABLED] Student progress tracking removed from the product.
+// import '../providers/progress_provider.dart';
 import '../utils/app_colors.dart';
 import '../utils/logger.dart';
 import '../utils/route_transitions.dart';
@@ -43,6 +47,11 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
     _loadUserClaimsAndModules();
   }
 
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
   Future<void> _loadUserClaimsAndModules() async {
     final authService = Provider.of<AuthService>(context, listen: false);
     final firestoreService = Provider.of<FirestoreService>(
@@ -58,17 +67,16 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
       // Get current user ID
       _currentUserId = authService.currentUser?.uid;
 
-      // In exam overview mode, new users haven't had their custom claims set up yet.
-      // Skip the claims/permission checks and fetch modules directly from Firestore.
-      if (widget.isExamOverviewMode) {
-        Logger.i('ExamOverviewMode: skipping claims check, fetching modules directly');
-        final courseId = widget.course.id;
-        setState(() {
-          _modulesFuture = firestoreService.getPublishedModules(courseId);
-        });
-        await _modulesFuture;
-        return;
-      }
+      // [COMMENTED OUT] Exam overview mode claims bypass removed — no longer required.
+      // if (widget.isExamOverviewMode) {
+      //   Logger.i('ExamOverviewMode: skipping claims check, fetching modules directly');
+      //   final courseId = widget.course.id;
+      //   setState(() {
+      //     _modulesFuture = firestoreService.getPublishedModules(courseId);
+      //   });
+      //   await _modulesFuture;
+      //   return;
+      // }
 
       // Get custom claims to check for module access permissions
       _customClaims = await authService.getCustomClaims();
@@ -83,8 +91,17 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
       }
 
       // Check if there's specific module permissions in the claims
-      Map<String, dynamic>? assignedModules =
-          _customClaims['assignedModules'] as Map<String, dynamic>?;
+      // assignedModules can be a Map (per-course module restrictions),
+      // an empty List [] (no restrictions), or null.
+      final rawAssignedModules = _customClaims['assignedModules'];
+      Map<String, dynamic>? assignedModules;
+      if (rawAssignedModules is Map<String, dynamic>) {
+        assignedModules = rawAssignedModules;
+      } else if (rawAssignedModules is Map) {
+        assignedModules = Map<String, dynamic>.from(rawAssignedModules);
+      }
+      // If it's a List (e.g. empty []) or null, assignedModules stays null
+      // meaning no per-module filtering — show all published modules.
       List<String>? allowedModuleIds;
 
       if (assignedModules != null && assignedModules.containsKey(courseId)) {
@@ -246,34 +263,36 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
+    // [DISABLED] Student progress tracking removed from the product.
+    // // Read course progress from centralized provider
+    // final courseProgress = context.select<ProgressProvider, CourseProgress?>(
+    //   (p) => p.courseProgress(widget.course.id),
+    // );
 
     return PopScope(
-      // Allow back navigation when not in exam overview mode
-      canPop: !widget.isExamOverviewMode,
-      // Show message when navigation is blocked
-      onPopInvokedWithResult: (bool didPop, dynamic result) {
-        if (!didPop && widget.isExamOverviewMode) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Please watch the Exam Overview before accessing the app',
-                style: TextStyle(color: Colors.white),
-              ),
-              backgroundColor: Colors.orange,
-              duration: Duration(seconds: 3),
-            ),
-          );
-        }
-      },
+      canPop: true, // [CHANGED] Exam overview mode no longer blocks back navigation
+      // onPopInvokedWithResult: (bool didPop, dynamic result) {
+      //   if (!didPop && widget.isExamOverviewMode) {
+      //     ScaffoldMessenger.of(context).showSnackBar(
+      //       const SnackBar(
+      //         content: Text(
+      //           'Please watch the Exam Overview before accessing the app',
+      //           style: TextStyle(color: Colors.white),
+      //         ),
+      //         backgroundColor: Colors.orange,
+      //         duration: Duration(seconds: 3),
+      //       ),
+      //     );
+      //   }
+      // },
       child: Scaffold(
         backgroundColor: AppColors.surface,
         appBar: AppBar(
           backgroundColor: AppColors.surface,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
-          leading: widget.isExamOverviewMode 
-            ? null
-            : IconButton(
+          // [CHANGED] Always show back button
+          leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded, color: AppColors.onSurface),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -312,6 +331,60 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                // [DISABLED] Student progress tracking removed from the product.
+                                // // Course progress summary
+                                // if (courseProgress != null && courseProgress.completionPercentage > 0)
+                                  // Padding(
+                                    // padding: const EdgeInsets.only(bottom: 16),
+                                    // child: Container(
+                                      // padding: const EdgeInsets.all(12),
+                                      // decoration: BoxDecoration(
+                                        // color: AppColors.surfaceContainerLowest,
+                                        // borderRadius: BorderRadius.circular(12),
+                                        // border: Border.all(color: AppColors.outlineVariant.withOpacity(0.3)),
+                                      // ),
+                                      // child: Row(
+                                        // children: [
+                                          // Expanded(
+                                            // child: Column(
+                                              // crossAxisAlignment: CrossAxisAlignment.start,
+                                              // children: [
+                                                // Text(
+                                                  // '${courseProgress.completionPercentage.round()}% Complete',
+                                                  // style: GoogleFonts.inter(
+                                                    // fontSize: 13,
+                                                    // fontWeight: FontWeight.w600,
+                                                    // color: courseProgress.completionPercentage >= 100
+                                                        // ? Colors.green
+                                                        // : AppColors.primary,
+                                                  // ),
+                                                // ),
+                                                // const SizedBox(height: 6),
+                                                // ClipRRect(
+                                                  // borderRadius: BorderRadius.circular(4),
+                                                  // child: LinearProgressIndicator(
+                                                    // value: courseProgress.completionPercentage / 100,
+                                                    // minHeight: 6,
+                                                    // backgroundColor: AppColors.surfaceContainer,
+                                                    // valueColor: AlwaysStoppedAnimation<Color>(
+                                                      // courseProgress.completionPercentage >= 100
+                                                          // ? Colors.green
+                                                          // : AppColors.primary,
+                                                    // ),
+                                                  // ),
+                                                // ),
+                                              // ],
+                                            // ),
+                                          // ),
+                                          // if (courseProgress.status == 'completed') ...[
+                                            // const SizedBox(width: 12),
+                                            // const Icon(Icons.check_circle, color: Colors.green, size: 28),
+                                          // ],
+                                        // ],
+                                      // ),
+                                    // ),
+                                  // ),
+
                                 // Modules Header
                                 Text(
                                   'Modules',
@@ -343,9 +416,8 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
                     );
                   },
                 ),
-      bottomNavigationBar: widget.isExamOverviewMode 
-        ? null // Hide bottom navigation during exam overview
-        : CustomBottomNavigation(
+      // [CHANGED] Always show bottom navigation
+      bottomNavigationBar: CustomBottomNavigation(
             selectedIndex: _selectedIndex,
             onTap: (index) {
               setState(() {
@@ -363,6 +435,27 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
     final accentColor = index % 2 == 0
         ? AppColors.primary
         : AppColors.secondary;
+
+    // [DISABLED] Student progress tracking removed from the product.
+  // Widget _buildModernModuleCard(ModuleModel module, int index, CourseProgress? courseProgress) {
+    // final moduleProg = courseProgress?.moduleProgress[module.id];
+    // final status = moduleProg?.status ?? 'not_started';
+    // final pct = moduleProg?.completionPercentage ?? 0;
+    // final isUpdated = moduleProg?.completedAt != null &&
+        // module.contentUpdatedAt != null &&
+        // module.contentUpdatedAt!.isAfter(moduleProg!.completedAt!);
+
+    // final accentColor = status == 'completed'
+        // ? Colors.green
+        // : (index % 2 == 0 ? AppColors.primary : AppColors.secondary);
+
+    // // Status icon
+    // final statusIcon = status == 'completed'
+        // ? const Icon(Icons.check_circle, color: Colors.green, size: 20)
+        // : status == 'in_progress'
+            // ? Icon(Icons.timelapse_rounded, color: accentColor, size: 20)
+            // : Icon(Icons.radio_button_unchecked, color: AppColors.outline, size: 20);
+
 
     return FutureBuilder<bool>(
       key: ValueKey('${module.id}_$_refreshKey'),
@@ -433,6 +526,17 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
                           ),
                         ),
                       ),
+                      // [DISABLED] Student progress tracking removed from the product.
+                      // Container(
+                        // width: 32, height: 32,
+                        // decoration: BoxDecoration(
+                          // color: status == 'completed'
+                              // ? Colors.green.withOpacity(0.1)
+                              // : AppColors.surfaceContainer,
+                          // borderRadius: BorderRadius.circular(8),
+                        // ),
+                        // child: Center(child: statusIcon),
+                      // ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -458,11 +562,62 @@ class _ModuleListScreenState extends State<ModuleListScreen> {
                                 color: AppColors.onSurfaceVariant,
                               ),
                             ),
+                            // [DISABLED] Student progress tracking removed from the product.
+                            // Row(
+                              // children: [
+                                // Text(
+                                  // 'Module ${index + 1}',
+                                  // style: GoogleFonts.inter(
+                                    // fontSize: 12,
+                                    // fontWeight: FontWeight.w400,
+                                    // color: AppColors.onSurfaceVariant,
+                                  // ),
+                                // ),
+                                // if (pct > 0 && status != 'completed') ...[
+                                  // const SizedBox(width: 8),
+                                  // Text(
+                                    // '${pct.round()}%',
+                                    // style: GoogleFonts.inter(
+                                      // fontSize: 11,
+                                      // fontWeight: FontWeight.w600,
+                                      // color: accentColor,
+                                    // ),
+                                  // ),
+                                // ],
+                              // ],
+                            // ),
                           ],
                         ),
                       ),
                       if (hasUpdate)
                         _buildUpdateBadgePill(),
+                      // [DISABLED] Student progress tracking removed from the product.
+                      // if (isUpdated)
+                        // Container(
+                          // margin: const EdgeInsets.only(right: 4),
+                          // padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          // decoration: BoxDecoration(
+                            // color: Colors.orange.shade50,
+                            // borderRadius: BorderRadius.circular(20),
+                          // ),
+                          // child: Row(
+                            // mainAxisSize: MainAxisSize.min,
+                            // children: [
+                              // Icon(Icons.circle, size: 6, color: Colors.orange.shade700),
+                              // const SizedBox(width: 4),
+                              // Text(
+                                // 'Updated',
+                                // style: GoogleFonts.inter(
+                                  // fontSize: 10,
+                                  // fontWeight: FontWeight.w600,
+                                  // color: Colors.orange.shade700,
+                                // ),
+                              // ),
+                            // ],
+                          // ),
+                        // ),
+                      // if (hasUpdate && !isUpdated)
+                        // _buildUpdateBadgePill(),
                       const SizedBox(width: 4),
                       Icon(
                         Icons.chevron_right_rounded,
