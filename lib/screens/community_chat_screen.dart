@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/community_chat_message.dart';
 import '../services/community_chat_service.dart';
@@ -7,7 +10,9 @@ import '../services/attachment_service.dart';
 import '../services/auth_service.dart';
 import '../services/auth_persistence_service.dart';
 import '../utils/app_colors.dart';
+import '../utils/community_merge.dart';
 import '../widgets/community_chat_message_bubble.dart';
+import '../widgets/new_message_entrance.dart';
 import '../widgets/attachment_picker.dart';
 import '../widgets/protected_course_content.dart';
 import '../widgets/reply_input_widget.dart';
@@ -29,73 +34,73 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
   final ScrollController _scrollController = ScrollController();
   final FocusNode _inputFocusNode = FocusNode();
 
-  // Reply functionality state
+  // ── Core message state ──
+  List<CommunityChatMessage> _messages = [];
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMoreMessages = true;
+  String? _error;
+  final int _messagesPerBatch = 30;
+
+  // ── Live subscription ──
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
+
+  // ── Scroll-safe incoming messages ──
+  // While the user is scrolled up (offset ≥ 100), new incoming messages are
+  // held here instead of being inserted into _messages.
+  List<CommunityChatMessage> _pendingIncoming = [];
+  // When a no-overlap replace is detected while scrolled up, the fetched page
+  // is stored here and applied on pill tap or scroll-to-bottom.
+  List<CommunityChatMessage>? _pendingReplace;
+
+  // ── Entrance animation tracking ──
+  // Only ids in this set get wrapped with NewMessageEntrance(animate: true).
+  final Set<String> _entering = {};
+
+  // ── Reply functionality ──
   CommunityChatMessage? _replyingToMessage;
   bool _isSendingReply = false;
-  final GlobalKey<AnimatedListState> _messageListKey =
-      GlobalKey<AnimatedListState>();
 
-  // Message highlighting state
+  // ── Reply preview resolution cache ──
+  final Map<String, CommunityChatMessage> _repliedMessageCache = {};
+  final Set<String> _replyFetchInFlight = {};
+
+  // ── Display name resolved once ──
+  String _displayName = 'Student';
+
+  // ── Message highlighting ──
   String? _highlightedMessageId;
   late AnimationController _highlightAnimationController;
   late Animation<double> _highlightAnimation;
 
-  // Scroll-to-message state
+  // ── Scroll-to-message ──
   bool _isScrollingToMessage = false;
-  String? _searchingForMessageId;
 
-  // Stream key used to force StreamBuilder to re-subscribe on refresh
-  int _streamKey = 0;
-  bool _isRefreshing = false;
-
-  // Get the actual user display name from UserModel
-  Future<String> _getUserDisplayName() async {
-    try {
-      // Try to get from cached user data first (faster)
-      final cachedUser = await AuthPersistenceService.getUserData();
-      if (cachedUser != null && cachedUser.displayName.isNotEmpty) {
-        return cachedUser.displayName;
-      }
-
-      // Fallback to getting fresh user data from Firestore
-      final userData = await _authService.getUserData();
-      if (userData != null && userData.displayName.isNotEmpty) {
-        return userData.displayName;
-      }
-
-      // Final fallback to Firebase Auth displayName
-      final user = FirebaseAuth.instance.currentUser;
-      if (user?.displayName != null && user!.displayName!.isNotEmpty) {
-        return user.displayName!;
-      }
-
-      // Last resort fallback
-      return 'Student';
-    } catch (e) {
-      Logger.e('Error getting user display name: $e');
-      return 'Student';
-    }
-  }
-
+  // ── Send state ──
   bool _isSending = false;
 
+  // ── UI animation controllers ──
   late AnimationController _inputAnimationController;
   late AnimationController _fabAnimationController;
   late AnimationController _refreshAnimationController;
-  late Animation<double> _inputScaleAnimation;
-  late Animation<double> _fabScaleAnimation;
   late Animation<double> _refreshRotationAnimation;
+
+  bool _isRefreshing = false;
 
   @override
   void initState() {
     super.initState();
     _initializeAnimations();
     _setupInputListener();
+    _resolveDisplayName();
+    _loadFromCacheAndSubscribe();
+    _setupScrollListener();
     _chatService.addWelcomeMessageIfNeeded();
   }
 
+  // ── Initialization ──
+
   void _initializeAnimations() {
-    // Initialize highlight animation for scroll-to-message
     _highlightAnimationController = AnimationController(
       duration: const Duration(milliseconds: 2000),
       vsync: this,
@@ -122,17 +127,6 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
       vsync: this,
     );
 
-    _inputScaleAnimation = Tween<double>(begin: 1.0, end: 1.02).animate(
-      CurvedAnimation(
-        parent: _inputAnimationController,
-        curve: Curves.easeInOut,
-      ),
-    );
-
-    _fabScaleAnimation = Tween<double>(begin: 1.0, end: 0.95).animate(
-      CurvedAnimation(parent: _fabAnimationController, curve: Curves.easeInOut),
-    );
-
     _refreshRotationAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _refreshAnimationController,
@@ -151,59 +145,302 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
     });
   }
 
-  @override
-  void dispose() {
-    _messageController.dispose();
-    _scrollController.dispose();
-    _inputFocusNode.dispose();
-    _inputAnimationController.dispose();
-    _fabAnimationController.dispose();
-    _highlightAnimationController.dispose();
-    _refreshAnimationController.dispose();
-    super.dispose();
+  void _resolveDisplayName() async {
+    try {
+      final cachedUser = await AuthPersistenceService.getUserData();
+      if (cachedUser != null && cachedUser.displayName.isNotEmpty) {
+        _displayName = cachedUser.displayName;
+        return;
+      }
+      final userData = await _authService.getUserData();
+      if (userData != null && userData.displayName.isNotEmpty) {
+        _displayName = userData.displayName;
+        return;
+      }
+      final user = FirebaseAuth.instance.currentUser;
+      if (user?.displayName != null && user!.displayName!.isNotEmpty) {
+        _displayName = user.displayName!;
+      }
+    } catch (e) {
+      Logger.e('Error getting user display name: $e');
+    }
   }
 
-  /// Performs a functional refresh by:
-  /// 1. Showing a spinner animation on the refresh icon
-  /// 2. Re-initialising any welcome messages if the collection is empty
-  /// 3. Incrementing [_streamKey] so that the StreamBuilder rebuilds with a
-  ///    fresh subscription, discarding any cached / stale data
-  Future<void> _handleRefresh() async {
-    if (_isRefreshing) return;
+  void _loadFromCacheAndSubscribe() {
+    // Step 1: Show cached messages instantly (no skeleton).
+    final cached = CommunityChatService.cachedMessages;
+    if (cached.isNotEmpty) {
+      _messages = cached;
+      _isLoading = false;
+    }
 
-    HapticFeedback.lightImpact();
+    // Step 2: Subscribe to live snapshot.
+    _subscribe();
+  }
 
-    setState(() => _isRefreshing = true);
-    _refreshAnimationController.repeat();
+  void _subscribe() {
+    _subscription?.cancel();
+    _subscription = _chatService
+        .getCommunityMessagesStream(limit: _messagesPerBatch)
+        .listen(
+      _onSnapshot,
+      onError: (e) {
+        if (!mounted) return;
+        Logger.e('Community chat stream error: $e');
+        if (_messages.isEmpty) {
+          setState(() {
+            _error = 'Error loading messages: $e';
+            _isLoading = false;
+          });
+        }
+      },
+    );
+  }
 
-    try {
-      // Re-trigger the welcome message in case the collection was cleared
-      await _chatService.addWelcomeMessageIfNeeded();
-    } catch (e) {
-      Logger.e('Error during refresh: $e');
-      if (mounted) {
-        _showSnackBar('Refresh failed. Please try again.', isError: true);
+  // ── Snapshot handler (synchronous, no awaits) ──
+
+  void _onSnapshot(QuerySnapshot<Map<String, dynamic>> querySnapshot) {
+    if (!mounted) return;
+
+    final snapshot = querySnapshot.docs
+        .map((doc) => CommunityChatMessage.fromFirestore(doc))
+        .toList();
+
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+    // Also-known: ids sitting in _pendingIncoming so we don't double-queue.
+    final alsoKnown = _pendingIncoming.map((m) => m.id).toSet();
+
+    final result = mergeCommunitySnapshot(
+      existing: _messages,
+      snapshot: snapshot,
+      alsoKnown: alsoKnown,
+      currentUid: currentUid,
+    );
+
+    if (!result.changed && !_isLoading) return;
+
+    // Determine if we're scrolled up.
+    final isScrolledUp = _scrollController.hasClients &&
+        _scrollController.offset >= 100;
+
+    if (result.wasReplaced && isScrolledUp) {
+      // Don't apply the replace while scrolled up — store it.
+      _pendingReplace = snapshot;
+      setState(() {
+        _isLoading = false;
+        _error = null;
+      });
+      return;
+    }
+
+    if (result.newIncomingIds.isNotEmpty && isScrolledUp) {
+      // Hold new incoming messages in _pendingIncoming instead of inserting.
+      for (final msg in result.messages) {
+        if (result.newIncomingIds.contains(msg.id)) {
+          if (!_pendingIncoming.any((m) => m.id == msg.id)) {
+            _pendingIncoming.add(msg);
+          }
+        }
       }
-    } finally {
-      if (mounted) {
-        // Finish the spinner rotation cleanly
-        await _refreshAnimationController.animateTo(
-          1.0,
-          duration: const Duration(milliseconds: 200),
-        );
-        _refreshAnimationController.stop();
-        _refreshAnimationController.reset();
+      // Apply the merge result WITHOUT the new incoming messages.
+      final filtered = result.messages
+          .where((m) => !result.newIncomingIds.contains(m.id))
+          .toList();
+      setState(() {
+        _messages = filtered;
+        _isLoading = false;
+        _error = null;
+      });
+      CommunityChatService.updateCache(filtered);
+      return;
+    }
 
-        setState(() {
-          _isRefreshing = false;
-          // Bump the key → StreamBuilder rebuilds with a brand-new stream
-          _streamKey++;
-        });
+    // At bottom or no new incoming — apply everything.
+    // Mark new messages for entrance animation.
+    for (final id in result.newIncomingIds) {
+      _entering.add(id);
+    }
+    for (final id in result.newOwnIds) {
+      _entering.add(id);
+    }
 
-        HapticFeedback.selectionClick();
+    setState(() {
+      _messages = result.messages;
+      _isLoading = false;
+      _error = null;
+      if (result.wasReplaced) {
+        _hasMoreMessages = snapshot.length >= _messagesPerBatch;
+      }
+    });
+
+    CommunityChatService.updateCache(result.messages);
+
+    // Auto-scroll to bottom for new messages.
+    if ((result.newIncomingIds.isNotEmpty || result.newOwnIds.isNotEmpty) &&
+        _scrollController.hasClients &&
+        _scrollController.offset < 100) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  // ── Scroll listener ──
+
+  void _setupScrollListener() {
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!mounted || !_scrollController.hasClients) return;
+
+    final offset = _scrollController.offset;
+    final maxExtent = _scrollController.position.maxScrollExtent;
+
+    // Pagination: load older messages when near the top.
+    if (offset >= maxExtent - 200 &&
+        !_isLoadingMore &&
+        _hasMoreMessages) {
+      _loadOlderMessages();
+    }
+
+    // Merge pending incoming when user scrolls back to bottom.
+    if (offset < 100) {
+      if (_pendingReplace != null) {
+        _applyPendingReplace();
+      } else if (_pendingIncoming.isNotEmpty) {
+        _mergePendingIncoming();
       }
     }
   }
+
+  // ── Pending message management ──
+
+  void _mergePendingIncoming() {
+    if (!mounted || _pendingIncoming.isEmpty) return;
+
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    for (final msg in _pendingIncoming) {
+      _entering.add(msg.id);
+    }
+
+    final merged = mergeCommunitySnapshot(
+      existing: _messages,
+      snapshot: _pendingIncoming,
+      currentUid: currentUid,
+    );
+
+    setState(() {
+      _messages = merged.messages;
+      _pendingIncoming = [];
+    });
+
+    CommunityChatService.updateCache(merged.messages);
+
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _applyPendingReplace() {
+    if (!mounted) return;
+    final fetched = _pendingReplace;
+    if (fetched == null) return;
+
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+    final result = mergeCommunitySnapshot(
+      existing: _messages,
+      snapshot: fetched,
+      currentUid: currentUid,
+    );
+
+    setState(() {
+      _messages = result.messages;
+      _hasMoreMessages = fetched.length >= _messagesPerBatch;
+      _pendingReplace = null;
+      _pendingIncoming = [];
+    });
+
+    CommunityChatService.updateCache(result.messages);
+
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  int get _pendingCount => _pendingIncoming.length;
+  bool get _hasPending =>
+      _pendingIncoming.isNotEmpty || _pendingReplace != null;
+
+  String get _pendingPillLabel {
+    if (_pendingReplace != null) return 'New messages';
+    final count = _pendingCount;
+    return count == 1 ? '1 new message' : '$count new messages';
+  }
+
+  void _onPendingPillTapped() {
+    if (_pendingReplace != null) {
+      _applyPendingReplace();
+    } else {
+      _mergePendingIncoming();
+    }
+  }
+
+  // ── Pagination ──
+
+  Future<void> _loadOlderMessages() async {
+    if (_isLoadingMore || !_hasMoreMessages) return;
+
+    // Find the oldest non-pending message for the cursor.
+    CommunityChatMessage? oldest;
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      if (!_messages[i].isPending) {
+        oldest = _messages[i];
+        break;
+      }
+    }
+    if (oldest == null) return;
+
+    setState(() => _isLoadingMore = true);
+
+    try {
+      final older = await _chatService.getOlderMessages(
+        beforeTimestamp: oldest.timestamp,
+        beforeId: oldest.id,
+        limit: _messagesPerBatch,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        if (older.isNotEmpty) {
+          // Deduplicate before adding.
+          final existingIds = _messages.map((m) => m.id).toSet();
+          final newOlder = older.where((m) => !existingIds.contains(m.id));
+          _messages = [..._messages, ...newOlder];
+        }
+        _hasMoreMessages = older.length >= _messagesPerBatch;
+        _isLoadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+      Logger.e('Error loading older community messages: $e');
+      if (mounted) {
+        _showSnackBar('Error loading more messages', isError: true);
+      }
+    }
+  }
+
+  // ── Send message (non-blocking for text) ──
 
   Future<void> _sendMessage() async {
     if (_messageController.text.trim().isEmpty ||
@@ -225,51 +462,55 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
 
     final messageText = _messageController.text.trim();
 
-    // Clear message input immediately for responsiveness
+    // Clear input immediately for responsiveness.
     _messageController.clear();
 
-    setState(() {
-      _isSending = true;
-      _isSendingReply = _replyingToMessage != null;
-    });
+    // Clear reply state immediately.
+    final replyToId = _replyingToMessage?.id;
+    if (_replyingToMessage != null) {
+      setState(() {
+        _replyingToMessage = null;
+        _isSendingReply = false;
+      });
+    }
 
+    // Fire-and-forget: sendMessage now doesn't await, so the local write
+    // appears instantly in the Firestore snapshot with hasPendingWrites=true.
+    // No _isSending gate for text sends — the user can send another message
+    // immediately.
     try {
-      // Get the actual user display name
-      final senderName = await _getUserDisplayName();
-
-      await _chatService.sendMessage(
+      _chatService.sendMessage(
         senderId: user.uid,
-        senderName: senderName,
+        senderName: _displayName,
         text: messageText,
-        replyToMessageId: _replyingToMessage?.id,
+        replyToMessageId: replyToId,
       );
 
       // Success feedback
       HapticFeedback.selectionClick();
 
-      // Clear reply state after successful send
-      if (_replyingToMessage != null) {
-        setState(() {
-          _replyingToMessage = null;
-        });
+      // Scroll to bottom to see the new message.
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+        );
       }
     } catch (e) {
       if (mounted) {
-        _showSnackBar('Failed to send message: ${e.toString()}', isError: true);
-        // Restore message text on error
+        _showSnackBar(
+          'Failed to send message: ${e.toString()}',
+          isError: true,
+        );
+        // Restore message text on error.
         _messageController.text = messageText;
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSending = false;
-          _isSendingReply = false;
-        });
       }
     }
   }
 
-  // Reply functionality methods
+  // ── Reply functionality ──
+
   void _startReply(CommunityChatMessage message) {
     setState(() {
       _replyingToMessage = message;
@@ -283,70 +524,62 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
     });
   }
 
-  /// Enhanced scroll-to-message functionality with smooth scrolling and highlighting
-  /// Implements WhatsApp-style message navigation with visual feedback
+  // ── Scroll to message ──
+
   Future<void> _scrollToMessage(String messageId) async {
-    Logger.i('Community Chat - Scroll-to-message requested for ID: $messageId');
+    Logger.i(
+      'Community Chat - Scroll-to-message requested for ID: $messageId',
+    );
 
-    if (_isScrollingToMessage || messageId.isEmpty) {
-      Logger.w('Scroll operation already in progress or empty messageId');
-      return;
-    }
+    if (_isScrollingToMessage || messageId.isEmpty) return;
 
-    setState(() {
-      _isScrollingToMessage = true;
-      _searchingForMessageId = messageId;
-    });
+    setState(() => _isScrollingToMessage = true);
 
     try {
-      // Get current messages from the stream
-      final messages = await _chatService.getCommunityMessages().first;
-      Logger.i(
-        'Community Chat - Got ${messages.length} messages from stream',
-      );
+      // Search _messages first.
+      var messageIndex = _messages.indexWhere((msg) => msg.id == messageId);
 
-      // Find the target message index
-      final messageIndex = messages.indexWhere((msg) => msg.id == messageId);
-      Logger.i(
-        'Community Chat - Message index found: $messageIndex out of ${messages.length} messages',
-      );
+      // If not found, try loading older pages (up to 5).
+      if (messageIndex == -1) {
+        for (var attempt = 0;
+            attempt < 5 && messageIndex == -1 && _hasMoreMessages;
+            attempt++) {
+          await _loadOlderMessages();
+          messageIndex = _messages.indexWhere((msg) => msg.id == messageId);
+        }
+      }
 
       if (messageIndex == -1) {
-        // Message not found in current loaded messages
-        Logger.w('Message not found in current loaded messages');
-        await _handleMessageNotFound(messageId);
+        _showSnackBar('Message not found', isError: true);
         return;
       }
 
-      // Calculate scroll position
-      // Since ListView is reversed, we need to calculate from the end
+      // Calculate scroll position.
       final itemHeight = _estimateMessageHeight();
       final targetScrollOffset = messageIndex * itemHeight;
-      Logger.i(
-        'Community Chat - Calculated scroll offset: $targetScrollOffset (itemHeight: $itemHeight)',
-      );
 
-      // Smooth scroll to the target message
-      await _performSmoothScroll(targetScrollOffset);
+      if (_scrollController.hasClients) {
+        final maxScrollExtent = _scrollController.position.maxScrollExtent;
+        final clampedOffset = targetScrollOffset.clamp(0.0, maxScrollExtent);
 
-      // Highlight the message
+        await _scrollController.animateTo(
+          clampedOffset,
+          duration: const Duration(milliseconds: 800),
+          curve: Curves.easeInOutCubic,
+        );
+      }
+
       await _highlightMessage(messageId);
-
-      Logger.i('Community Chat - Scroll-to-message completed successfully');
     } catch (e) {
       Logger.e('Error scrolling to message: $e');
       _showSnackBar('Could not find the message', isError: true);
     } finally {
       if (mounted) {
-        setState(() {
-          _isScrollingToMessage = false;
-          _searchingForMessageId = null;
-        });
+        setState(() => _isScrollingToMessage = false);
       }
     }
   }
 
-  /// Estimates the average height of a message bubble for scroll calculations
   double _estimateMessageHeight() {
     return ResponsiveHelper.getAdaptiveSpacing(
       context,
@@ -358,64 +591,144 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
     );
   }
 
-  /// Performs smooth scrolling to the target offset with easing animation
-  Future<void> _performSmoothScroll(double targetOffset) async {
-    if (!_scrollController.hasClients) return;
-
-    // Clamp the offset to valid scroll bounds
-    final maxScrollExtent = _scrollController.position.maxScrollExtent;
-    final clampedOffset = targetOffset.clamp(0.0, maxScrollExtent);
-
-    // Animate to the target position with smooth easing
-    await _scrollController.animateTo(
-      clampedOffset,
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeInOutCubic,
-    );
-
-    // Small delay to ensure the scroll is complete before highlighting
-    await Future.delayed(const Duration(milliseconds: 100));
-  }
-
-  /// Highlights the target message with a subtle animation
   Future<void> _highlightMessage(String messageId) async {
     if (!mounted) return;
-
-    setState(() {
-      _highlightedMessageId = messageId;
-    });
-
-    // Start the highlight animation
+    setState(() => _highlightedMessageId = messageId);
     await _highlightAnimationController.forward();
-
-    // Wait for 1.5 seconds to show the highlight
     await Future.delayed(const Duration(milliseconds: 1500));
-
-    // Fade out the highlight
     await _highlightAnimationController.reverse();
-
-    // Clear the highlighted message
     if (mounted) {
-      setState(() {
-        _highlightedMessageId = null;
-      });
+      setState(() => _highlightedMessageId = null);
     }
   }
 
-  /// Handles the case when a message is not found in currently loaded messages
-  Future<void> _handleMessageNotFound(String messageId) async {
-    Logger.w('Message not found in current view: $messageId');
-    _showSnackBar('Message not found or may have been deleted', isError: true);
+  // ── Reply preview resolution ──
+
+  CommunityChatMessage? _resolveReply(CommunityChatMessage message) {
+    if (message.replyToMessage != null) return message.replyToMessage;
+    final replyToId = message.replyToMessageId;
+    if (replyToId == null) return null;
+
+    // Check loaded messages first.
+    for (final m in _messages) {
+      if (m.id == replyToId) return m;
+    }
+
+    // Check the cache.
+    if (_repliedMessageCache.containsKey(replyToId)) {
+      return _repliedMessageCache[replyToId];
+    }
+
+    // Fetch it (once) in the background.
+    if (!_replyFetchInFlight.contains(replyToId)) {
+      _replyFetchInFlight.add(replyToId);
+      _chatService.getMessageById(replyToId).then((fetched) {
+        if (fetched != null && mounted) {
+          _repliedMessageCache[replyToId] = fetched;
+          setState(() {
+            // Just trigger a rebuild — the cache now has the message.
+          });
+        }
+        _replyFetchInFlight.remove(replyToId);
+      });
+    }
+
+    return null;
   }
+
+  // ── Refresh ──
+
+  Future<void> _handleRefresh() async {
+    if (_isRefreshing) return;
+
+    HapticFeedback.lightImpact();
+
+    setState(() => _isRefreshing = true);
+    _refreshAnimationController.repeat();
+
+    try {
+      await _chatService.addWelcomeMessageIfNeeded();
+    } catch (e) {
+      Logger.e('Error during refresh: $e');
+      if (mounted) {
+        _showSnackBar('Refresh failed. Please try again.', isError: true);
+      }
+    } finally {
+      if (mounted) {
+        await _refreshAnimationController.animateTo(
+          1.0,
+          duration: const Duration(milliseconds: 200),
+        );
+        _refreshAnimationController.stop();
+        _refreshAnimationController.reset();
+
+        // Cancel and re-subscribe to get a fresh snapshot.
+        _subscribe();
+
+        setState(() {
+          _isRefreshing = false;
+        });
+
+        HapticFeedback.selectionClick();
+      }
+    }
+  }
+
+  // ── Attachment send ──
+
+  Future<void> _sendAttachment(AttachmentData attachment) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    setState(() => _isSending = true);
+
+    try {
+      await _chatService.sendMessageWithAttachment(
+        senderId: user.uid,
+        senderName: _displayName,
+        attachment: attachment,
+        text: _messageController.text.trim().isEmpty
+            ? null
+            : _messageController.text.trim(),
+      );
+
+      _messageController.clear();
+      HapticFeedback.selectionClick();
+    } catch (e) {
+      if (mounted) {
+        _showSnackBar(
+          'Failed to send attachment: ${e.toString()}',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
+  }
+
+  void _showAttachmentPicker(BuildContext context) {
+    showAttachmentPicker(
+      context,
+      onAttachmentSelected: (AttachmentData attachment) {
+        _sendAttachment(attachment);
+      },
+      onError: (String error) {
+        _showSnackBar(error, isError: true);
+      },
+    );
+  }
+
+  // ── Snackbar ──
 
   void _showSnackBar(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor:
-            isError
-                ? Theme.of(context).colorScheme.error
-                : Theme.of(context).colorScheme.primary,
+        backgroundColor: isError
+            ? Theme.of(context).colorScheme.error
+            : Theme.of(context).colorScheme.primary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: ResponsiveHelper.getAdaptiveBorderRadius(
@@ -432,28 +745,44 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
     );
   }
 
+  // ── Dispose ──
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    _messageController.dispose();
+    _scrollController.dispose();
+    _inputFocusNode.dispose();
+    _inputAnimationController.dispose();
+    _fabAnimationController.dispose();
+    _highlightAnimationController.dispose();
+    _refreshAnimationController.dispose();
+    super.dispose();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // BUILD
+  // ═══════════════════════════════════════════════════════════════════════════
+
   @override
   Widget build(BuildContext context) {
-    final currentUser = FirebaseAuth.instance.currentUser;
     final theme = Theme.of(context);
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: _buildAppBar(theme),
       body: ProtectedCourseContent(
-        contentTitle: 'Student Details',
+        contentTitle: 'Community Chat',
         child: SafeArea(
           bottom: false,
           child: Column(
             children: [
-              // Messages list
               Expanded(
                 child: Container(
                   color: Colors.grey[100],
-                  child: _buildMessagesList(currentUser),
+                  child: _buildBody(),
                 ),
               ),
-              // Message input - no gap
               _buildMessageInput(theme),
             ],
           ),
@@ -471,7 +800,7 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
         onPressed: () => Navigator.pop(context),
       ),
       title: const Text(
-        'Student Details',
+        'Community Chat',
         style: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w600,
@@ -479,8 +808,6 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
         ),
       ),
       actions: [
-        // Animated refresh button – spins while refreshing, disabled during
-        // an in-progress refresh to prevent double-triggers
         AnimatedBuilder(
           animation: _refreshRotationAnimation,
           builder: (context, child) {
@@ -501,41 +828,37 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
     );
   }
 
-  Widget _buildMessagesList(User? currentUser) {
-    return StreamBuilder<List<CommunityChatMessage>>(
-      // Using a keyed stream so incrementing _streamKey forces a fresh
-      // subscription (and therefore a genuine data reload) on refresh.
-      key: ValueKey(_streamKey),
-      stream: _chatService.getCommunityMessages(),
-      builder: (context, snapshot) {
-        // Show skeleton loader on initial load
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          return _buildLoadingState();
-        }
+  Widget _buildBody() {
+    if (_isLoading && _messages.isEmpty) {
+      return _buildLoadingState();
+    }
 
-        if (snapshot.hasError) {
-          return _buildErrorState('Error: ${snapshot.error}');
-        }
+    if (_error != null && _messages.isEmpty) {
+      return _buildErrorState(_error!);
+    }
 
-        if (!snapshot.hasData) {
-          return _buildLoadingState();
-        }
+    if (_messages.isEmpty) {
+      return _buildEmptyState();
+    }
 
-        final messages = snapshot.data!;
+    return _buildMessagesList();
+  }
 
-        if (messages.isEmpty) {
-          return _buildEmptyState();
-        }
+  Widget _buildMessagesList() {
+    final currentUser = FirebaseAuth.instance.currentUser;
 
-        return ListView.builder(
+    return Stack(
+      children: [
+        ListView.builder(
           controller: _scrollController,
           reverse: true,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
+          // ignore: deprecated_member_use
           cacheExtent: 500,
-          itemCount: messages.length,
+          itemCount: _messages.length + (_isLoadingMore ? 1 : 0),
           padding: EdgeInsets.only(
             top: ResponsiveHelper.getAdaptiveSpacing(
               context,
@@ -555,21 +878,105 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
             ),
           ),
           itemBuilder: (context, index) {
-            final message = messages[index];
+            // Loading more indicator at the top (end of reversed list).
+            if (index == _messages.length) {
+              return const Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              );
+            }
+
+            final message = _messages[index];
             final isCurrentUser = message.senderId == currentUser?.uid;
 
-            return CommunityChatMessageBubble(
+            // Resolve reply preview from loaded messages or cache.
+            final resolvedReply = _resolveReply(message);
+            final displayMessage = resolvedReply != null &&
+                    message.replyToMessage == null
+                ? message.copyWith(replyToMessage: resolvedReply)
+                : message;
+
+            final shouldAnimate = _entering.contains(message.id);
+
+            final bubble = CommunityChatMessageBubble(
               key: ValueKey(message.id),
-              message: message,
+              message: displayMessage,
               isCurrentUser: isCurrentUser,
               onReply: () => _startReply(message),
               onScrollToMessage: _scrollToMessage,
               isHighlighted: _highlightedMessageId == message.id,
               highlightAnimation: _highlightAnimation,
+              animate: false, // Disable built-in bubble animation.
             );
+
+            if (shouldAnimate) {
+              return NewMessageEntrance(
+                animate: true,
+                isMe: isCurrentUser,
+                onDone: () => _entering.remove(message.id),
+                child: bubble,
+              );
+            }
+
+            return bubble;
           },
-        );
-      },
+        ),
+
+        // "New messages" pill.
+        if (_hasPending)
+          Positioned(
+            bottom: 16,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: GestureDetector(
+                onTap: _onPendingPillTapped,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.arrow_downward,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _pendingPillLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -640,7 +1047,7 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),
@@ -657,25 +1064,25 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
               margin: const EdgeInsets.only(bottom: 6),
               decoration: BoxDecoration(
                 color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(4),
               ),
             ),
           // Message text skeleton
           Container(
-            width: 140,
+            width: isMe ? 120 : 160,
             height: 12,
+            margin: const EdgeInsets.only(bottom: 4),
             decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(6),
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(4),
             ),
           ),
-          const SizedBox(height: 6),
           Container(
-            width: 100,
+            width: isMe ? 80 : 100,
             height: 12,
             decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(6),
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(4),
             ),
           ),
         ],
@@ -691,9 +1098,11 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.error_outline_rounded,
-              size: ResponsiveHelper.adaptiveFontSize(context, 64.0),
-              color: Theme.of(context).colorScheme.error,
+              Icons.error_outline,
+              size: ResponsiveHelper.adaptiveFontSize(context, 80.0),
+              color: Theme.of(
+                context,
+              ).colorScheme.error.withValues(alpha: 0.5),
             ),
             SizedBox(
               height: ResponsiveHelper.getAdaptiveSpacing(
@@ -742,7 +1151,6 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
                 extraLarge: 32.0,
               ),
             ),
-            // Retry button shown in the error state as well
             FilledButton.icon(
               onPressed: _isRefreshing ? null : _handleRefresh,
               icon: const Icon(Icons.refresh),
@@ -823,7 +1231,7 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, -2),
           ),
@@ -875,7 +1283,7 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
                     border: Border.all(color: Colors.grey[300]!, width: 1),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.03),
+                        color: Colors.black.withValues(alpha: 0.03),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -956,56 +1364,5 @@ class _CommunityChatScreenState extends State<CommunityChatScreen>
         ],
       ),
     );
-  }
-
-  void _showAttachmentPicker(BuildContext context) {
-    showAttachmentPicker(
-      context,
-      onAttachmentSelected: (AttachmentData attachment) {
-        _sendAttachment(attachment);
-      },
-      onError: (String error) {
-        _showSnackBar(error, isError: true);
-      },
-    );
-  }
-
-  Future<void> _sendAttachment(AttachmentData attachment) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
-    setState(() => _isSending = true);
-
-    try {
-      // Get the actual user display name
-      final senderName = await _getUserDisplayName();
-
-      await _chatService.sendMessageWithAttachment(
-        senderId: user.uid,
-        senderName: senderName,
-        attachment: attachment,
-        text:
-            _messageController.text.trim().isEmpty
-                ? null
-                : _messageController.text.trim(),
-      );
-
-      // Clear message input
-      _messageController.clear();
-
-      // Success feedback
-      HapticFeedback.selectionClick();
-    } catch (e) {
-      if (mounted) {
-        _showSnackBar(
-          'Failed to send attachment: ${e.toString()}',
-          isError: true,
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSending = false);
-      }
-    }
   }
 }
