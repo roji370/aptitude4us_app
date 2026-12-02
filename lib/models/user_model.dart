@@ -16,6 +16,12 @@ class UserModel {
   final String? subscriptionPeriod;
   final bool profileCompleted;
 
+  // Progress fields (server-managed via Cloud Functions)
+  final double examReadiness;
+  final int currentStreak;
+  final int totalCoursesCompleted;
+  final String? timezone;
+
   UserModel({
     required this.uid,
     required this.displayName,
@@ -29,6 +35,10 @@ class UserModel {
     this.mobile,
     this.subscriptionPeriod,
     this.profileCompleted = false,
+    this.examReadiness = 0,
+    this.currentStreak = 0,
+    this.totalCoursesCompleted = 0,
+    this.timezone,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json, String uid) {
@@ -69,6 +79,10 @@ class UserModel {
       mobile: json['mobile'],
       subscriptionPeriod: json['subscriptionPeriod'],
       profileCompleted: json['profileCompleted'] ?? false,
+      examReadiness: (json['examReadiness'] as num?)?.toDouble() ?? 0,
+      currentStreak: json['currentStreak'] ?? 0,
+      totalCoursesCompleted: json['totalCoursesCompleted'] ?? 0,
+      timezone: json['timezone'],
     );
   }
 
@@ -115,6 +129,10 @@ class UserModel {
     String? mobile,
     String? subscriptionPeriod,
     bool? profileCompleted,
+    double? examReadiness,
+    int? currentStreak,
+    int? totalCoursesCompleted,
+    String? timezone,
   }) {
     return UserModel(
       uid: uid ?? this.uid,
@@ -129,6 +147,10 @@ class UserModel {
       mobile: mobile ?? this.mobile,
       subscriptionPeriod: subscriptionPeriod ?? this.subscriptionPeriod,
       profileCompleted: profileCompleted ?? this.profileCompleted,
+      examReadiness: examReadiness ?? this.examReadiness,
+      currentStreak: currentStreak ?? this.currentStreak,
+      totalCoursesCompleted: totalCoursesCompleted ?? this.totalCoursesCompleted,
+      timezone: timezone ?? this.timezone,
     );
   }
 }
