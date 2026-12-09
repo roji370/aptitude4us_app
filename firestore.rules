@@ -107,8 +107,9 @@ service cloud.firestore {
       // Allow reading own records.
       // NOTE: resource is null when the document doesn't exist (first-time check).
       // We must guard against that to avoid a null-dereference denial.
+      // Admins must be able to query all records (needed to reset on toggle-off).
       allow read: if isAuthenticated() &&
-        (resource == null || resource.data.userId == request.auth.uid);
+        (isAdmin() || resource == null || resource.data.userId == request.auth.uid);
 
       // Users can only create records for themselves.
       allow create: if isAuthenticated()
