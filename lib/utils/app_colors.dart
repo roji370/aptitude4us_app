@@ -6,15 +6,15 @@ import 'package:flutter/material.dart';
 /// Navy + Teal accent scheme designed for healthcare/nursing education.
 class AppColors {
   // ── Primary (Deep Academy Navy) ──────────────────────────────────────
-  static const Color primary = Color(0xFF002046);
-  static const Color primaryContainer = Color(0xFF1B365D);
+  static const Color primary = Color(0xFF0B1530);
+  static const Color primaryContainer = Color(0xFF13234A);
   static const Color onPrimary = Color(0xFFFFFFFF);
   static const Color onPrimaryContainer = Color(0xFF87A0CD);
   static const Color primaryFixed = Color(0xFFD6E3FF);
   static const Color primaryFixedDim = Color(0xFFAEC7F7);
 
   // ── Secondary (Clinical Teal) ────────────────────────────────────────
-  static const Color secondary = Color(0xFF006B5F);
+  static const Color secondary = Color(0xFF0B7A6D);
   static const Color secondaryContainer = Color(0xFF76F4E0);
   static const Color onSecondary = Color(0xFFFFFFFF);
   static const Color onSecondaryContainer = Color(0xFF006F63);
@@ -32,9 +32,9 @@ class AppColors {
   static const Color onErrorContainer = Color(0xFF93000A);
 
   // ── Surface & Background ─────────────────────────────────────────────
-  static const Color surface = Color(0xFFF8F9FF);
+  static const Color surface = Color(0xFFF5F7FA);
   static const Color surfaceDim = Color(0xFFCBDBF5);
-  static const Color surfaceBright = Color(0xFFF8F9FF);
+  static const Color surfaceBright = Color(0xFFF5F7FA);
   static const Color surfaceContainerLowest = Color(0xFFFFFFFF);
   static const Color surfaceContainerLow = Color(0xFFEFF4FF);
   static const Color surfaceContainer = Color(0xFFE5EEFF);
@@ -46,7 +46,7 @@ class AppColors {
   static const Color onSurface = Color(0xFF0B1C30);
   static const Color onSurfaceVariant = Color(0xFF44474E);
   static const Color onBackground = Color(0xFF0B1C30);
-  static const Color background = Color(0xFFF8F9FF);
+  static const Color background = Color(0xFFF5F7FA);
 
   // ── Outline & Borders ────────────────────────────────────────────────
   static const Color outline = Color(0xFF74777F);
