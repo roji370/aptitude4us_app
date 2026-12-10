@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'assigned_courses_screen.dart';
 import 'profile_screen.dart';
+import '../ui/a4u_theme.dart';
 import '../widgets/custom_bottom_navigation.dart';
 import '../utils/tab_notifier.dart';
 
@@ -61,6 +62,8 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: A4UColors.bg,
+      extendBody: true,
       body: IndexedStack(
         index: _selectedIndex,
         children: _screens,

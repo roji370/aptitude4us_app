@@ -31,6 +31,7 @@ import 'utils/adaptive_navigation.dart';
 import 'utils/app_colors.dart';
 import 'utils/app_info.dart';
 import 'utils/app_theme.dart';
+import 'ui/a4u_theme.dart';
 import 'utils/global_keys.dart';
 import 'utils/logger.dart';
 import 'utils/text_scale_calculator.dart';
@@ -159,25 +160,18 @@ class FirebaseInitHelper {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Configure immediate UI to prevent white screen
-  await _configureImmediateUI();
-
   Logger.i('🚀 Starting Aptitude4us app...');
-  
-  // Configure system UI properties for iPhone 11+ compatibility
-  final Brightness statusBarIconBrightness =
-      Platform.isIOS ? Brightness.light : Brightness.light;
-  final Brightness navBarIconBrightness =
-      Platform.isIOS ? Brightness.dark : Brightness.light;
 
+  // Apply light overlay style synchronously before first frame
   AccessibilityHelper.configureSystemUI(
-    statusBarColor: Platform.isIOS ? AppColors.primary : Colors.transparent,
-    statusBarIconBrightness: statusBarIconBrightness,
-    navigationBarColor: Platform.isIOS ? null : Colors.white,
-    navigationBarIconBrightness: navBarIconBrightness,
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    navigationBarColor: Platform.isIOS ? null : A4UColors.bg,
+    navigationBarIconBrightness: Brightness.dark,
   );
 
-  // Start app immediately - all initialization moved to SplashScreen
+  // Start app immediately without awaiting async platform channels —
+  // avoids delaying the first Flutter frame after LaunchScreen.
   runApp(
     MultiProvider(
       providers: [
@@ -204,25 +198,19 @@ void main() async {
     ),
   );
 
+  // Configure orientations and system UI mode without blocking first frame
+  _configureImmediateUI();
+
   // Permissions are now handled by NotificationService during initialization
   // This prevents premature permission requests that interfere with proper plugin setup
 }
 
 Future<void> _configureImmediateUI() async {
-  // Set app to show immediately with branded color to prevent white flash
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Color(0xFF1A237E), // Brand color
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF1A237E),
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
-  // Pre-configure the status bar for splash screen to avoid flicker
+  // Pre-configure the status bar for the light loading screen to avoid dark flicker
   if (Platform.isIOS) {
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
-        statusBarColor: Colors.white, // Use white for better transitions
+        statusBarColor: A4UColors.bg,
         statusBarIconBrightness: Brightness.dark,
         statusBarBrightness: Brightness.light,
       ),
@@ -230,8 +218,10 @@ Future<void> _configureImmediateUI() async {
   } else {
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
-        statusBarColor: Colors.white, // Use white for better transitions
+        statusBarColor: A4UColors.bg,
         statusBarIconBrightness: Brightness.dark,
+        systemNavigationBarColor: A4UColors.bg,
+        systemNavigationBarIconBrightness: Brightness.dark,
       ),
     );
   }
@@ -394,8 +384,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         navigatorKey: globalNavigatorKey,
         title: AppInfo.appName,
         debugShowCheckedModeBanner: false,
-        // Add background color to prevent white screen
-        color: const Color(0xFF1A237E), // Primary color background
+        // Match light loading screen background to prevent dark flash
+        color: A4UColors.bg,
         // Add builder for handling text scaling and other accessibility features
         builder: (context, child) {
           // Force visual update for iOS on first frame to prevent white screen
@@ -420,10 +410,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           );
         },
         // Use platform-specific theme
-        theme: AppTheme.getAppTheme(context),
+        theme: AppTheme.getAppTheme(context).copyWith(
+          scaffoldBackgroundColor: A4UColors.bg,
+        ),
         // Force SplashScreen to render immediately
         home: Container(
-          color: const Color(0xFF1A237E), // Immediate background
+          color: A4UColors.bg, // Immediate light background matching SplashScreen
           child: const SplashScreen(),
         ),
         // Add fallback route with smooth transitions
