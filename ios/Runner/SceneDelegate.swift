@@ -22,7 +22,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       bundle: nil
     )
 
+    // Keep LaunchScreen visible until Flutter paints its first frame,
+    // preventing a black flash when using init(engine:nibName:bundle:).
+    _ = flutterViewController.loadDefaultSplashScreenView()
+    let launchBg = UIColor(red: 245.0 / 255.0, green: 247.0 / 255.0, blue: 250.0 / 255.0, alpha: 1.0)
+    flutterViewController.view.backgroundColor = launchBg
+
     window = UIWindow(windowScene: windowScene)
+    window?.backgroundColor = launchBg
     window?.rootViewController = flutterViewController
     window?.makeKeyAndVisible()
 
