@@ -141,7 +141,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         foregroundColor: AppColors.onPrimary,
                         disabledForegroundColor: AppColors.outline,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(16),
                         ),
                         elevation: 0,
                       ),
