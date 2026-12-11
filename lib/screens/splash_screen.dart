@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -14,6 +13,7 @@ import '../services/subscription_service.dart';
 import '../providers/session_provider.dart';
 import '../services/version_check_service.dart';
 import '../utils/accessibility_helper.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/app_colors.dart';
 import '../utils/logger.dart';
 import '../utils/responsive_helper.dart';
@@ -877,181 +877,162 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
+  double get _progressValue {
+    final lower = _loadingText.toLowerCase();
+    if (_isNavigating || lower.contains('ready')) return 1.0;
+    if (lower.contains('courses')) return 0.88;
+    if (lower.contains('subscription')) return 0.78;
+    if (lower.contains('user data')) return 0.68;
+    if (lower.contains('authentication')) return 0.62;
+    if (lower.contains('updates')) return 0.45;
+    if (lower.contains('initializing')) return 0.25;
+    return 0.15;
+  }
+
   @override
   Widget build(BuildContext context) {
     // CRITICAL: Build method must return UI immediately without any async work
     // All heavy initialization is deferred to post-frame callback in initState
+    final progress = _progressValue;
+    final pct = (progress.clamp(0.0, 1.0) * 100).round();
+    final versionLabel = _appVersion.isNotEmpty ? 'v$_appVersion · Aptitude 4 Us' : 'Aptitude 4 Us';
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: AppColors.surface,
-          statusBarIconBrightness: Brightness.dark,
-          statusBarBrightness: Brightness.light,
-        ),
-      ),
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        color: AppColors.surface,
-        child: SafeArea(
-          child: FadeTransition(
-            opacity: _fadeAnimation,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // ── Top: Accreditation status ──────────────────────
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.secondary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // ── Center: Brand identity ────────────────────────
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Aptitude4Us full branded logo
-                      Container(
-                        width: 220,
-                        height: 220,
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.secondary.withValues(alpha: 0.10),
-                              blurRadius: 40,
-                              spreadRadius: 8,
-                            ),
-                          ],
-                        ),
-                        child: Image.asset(
-                          'assets/images/logo/aptitude4us_splash_logo.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => Image.asset(
-                            'assets/logo.png',
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: A4UColors.bg,
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          color: A4UColors.bg,
+          child: SafeArea(
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 40),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                        Container(
+                          width: 168,
+                          height: 168,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(44),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x0A0B1530),
+                                blurRadius: 4,
+                                offset: Offset(0, 2),
+                              ),
+                              BoxShadow(
+                                color: Color(0x140B1530),
+                                blurRadius: 48,
+                                offset: Offset(0, 24),
+                              ),
+                            ],
+                          ),
+                          child: Image.asset(
+                            'assets/images/logo_full.png',
+                            width: 136,
+                            height: 100,
                             fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => Icon(
-                              Icons.school_rounded,
-                              size: 80,
-                              color: AppColors.primary,
+                            errorBuilder: (_, _, _) => Image.asset(
+                              'assets/logo.png',
+                              width: 120,
+                              height: 90,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.school_rounded,
+                                size: 64,
+                                color: A4UColors.navy,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Subtitle
-                      Text(
-                        'Nursing Education & Exam Preparation',
-                        style: GoogleFonts.inter(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                          color: AppColors.onSurfaceVariant,
-                          height: 20 / 14,
+                        const SizedBox(height: 36),
+                        Text(
+                          'Getting things ready',
+                          style: A4UText.heading(22, letterSpacing: -0.3),
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Progress indicator
-                      if (!_isNavigating)
-                        Column(
-                          children: [
-                            SizedBox(
-                              width: 180,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  minHeight: 4,
-                                  backgroundColor: AppColors.surfaceContainer,
-                                  valueColor: const AlwaysStoppedAnimation<Color>(
-                                    AppColors.secondary,
-                                  ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Nursing education & exam preparation',
+                          style: A4UText.body(14, color: A4UColors.muted),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 36),
+                        if (!_isNavigating) ...[
+                          Semantics(
+                            label: _loadingText,
+                            value: '$pct%',
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: progress.clamp(0.0, 1.0)),
+                                duration: const Duration(milliseconds: 400),
+                                curve: Curves.easeOut,
+                                builder: (_, v, _) => LinearProgressIndicator(
+                                  value: v,
+                                  minHeight: 6,
+                                  backgroundColor: A4UColors.border,
+                                  valueColor: const AlwaysStoppedAnimation<Color>(A4UColors.teal),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _loadingText,
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w400,
-                                color: AppColors.onSurfaceVariant,
-                                height: 18 / 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-
-                  // ── Footer: Version & Copyright ───────────────────
-                  Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (_appVersion.isNotEmpty) ...[
-                            Text(
-                              'v$_appVersion',
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.onSurfaceVariant,
-                                letterSpacing: 0.33,
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Text(
-                                '•',
-                                style: TextStyle(
-                                  color: AppColors.outlineVariant,
-                                  fontSize: 11,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _loadingText,
+                                  style: A4UText.body(13, color: A4UColors.muted),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            ),
-                          ],
-                          Text(
-                            'Aptitude 4 Us',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.onSurfaceVariant,
-                              letterSpacing: 0.33,
-                            ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '$pct%',
+                                style: A4UText.body(13, weight: FontWeight.w600),
+                              ),
+                            ],
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '© 2024 Aptitude 4 Us. All rights reserved.',
-                        style: GoogleFonts.inter(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w400,
-                          color: AppColors.outline,
-                          height: 18 / 12,
+                      ],
+                    ),
+                  ),
+                ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: Column(
+                      children: [
+                        Text(
+                          versionLabel,
+                          style: A4UText.body(12, weight: FontWeight.w600, height: 1.6),
                         ),
-                      ),
-                    ],
+                        Text(
+                          '© 2024 Aptitude 4 Us. All rights reserved.',
+                          style: A4UText.body(12, color: A4UColors.muted, height: 1.6),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
           ),
+        ),
         ),
       ),
     );
