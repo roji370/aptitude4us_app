@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/content_model.dart';
 import '../models/course_model.dart';
 import '../models/module_model.dart';
 import '../services/firestore_service.dart';
 import '../services/content_update_service.dart';
-import '../utils/app_colors.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/logger.dart';
 import '../utils/route_transitions.dart';
 import '../widgets/custom_bottom_navigation.dart';
@@ -98,9 +97,6 @@ class _ContentTypesScreenState extends State<ContentTypesScreen> {
         contents.sort((a, b) => a.order.compareTo(b.order));
       });
 
-      // Fetch unseen item IDs for this module — no validItemIds filter
-      // needed here because orphaned IDs are naturally handled at the card
-      // level: if an ID isn't in the content, no card exists, no badge.
       Set<String> unseen = {};
       if (_currentUserId != null) {
         unseen = await _updateService.getUnseenItemIds(
@@ -110,6 +106,7 @@ class _ContentTypesScreenState extends State<ContentTypesScreen> {
         );
       }
 
+      if (!mounted) return;
       setState(() {
         _contentByType = groupedContent;
         _unseenItemIds = unseen;
@@ -117,6 +114,7 @@ class _ContentTypesScreenState extends State<ContentTypesScreen> {
       });
     } catch (e) {
       Logger.e("Error loading content: $e");
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
         _isLoading = false;
@@ -141,7 +139,7 @@ class _ContentTypesScreenState extends State<ContentTypesScreen> {
     }
   }
 
-  /// Whether a content-type card should show an "UPDATE" badge.
+  /// Whether a content-type card should show a "New" badge.
   /// True if ANY of its child items are unseen (and not optimistically seen).
   bool _hasUpdateBadgeForType(List<ContentModel> contents) {
     return contents.any((c) =>
@@ -151,24 +149,35 @@ class _ContentTypesScreenState extends State<ContentTypesScreen> {
   IconData _getIconForContentType(String type) {
     switch (type.toLowerCase()) {
       case 'video':
-        return Icons.play_circle_outline;
+        return Icons.play_arrow_rounded;
       case 'pdf':
-        return Icons.picture_as_pdf;
+        return Icons.description_outlined;
       case 'audio':
-        return Icons.headphones;
+        return Icons.headphones_outlined;
       case 'image':
-        return Icons.image;
+        return Icons.image_outlined;
       case 'link':
-        return Icons.link;
+        return Icons.link_rounded;
       case 'text':
-        return Icons.text_fields;
+        return Icons.article_outlined;
       default:
-        return Icons.description;
+        return Icons.description_outlined;
     }
   }
 
-  Color _getColorForContentType(String type, int index) {
-    return index % 2 == 0 ? AppColors.primary : AppColors.secondary;
+  (Color bg, Color fg) _getTileColors(String type) {
+    switch (type.toLowerCase()) {
+      case 'pdf':
+        return (A4UColors.pdfSoft, A4UColors.pdfInk);
+      case 'image':
+        return (A4UColors.blueSoft, A4UColors.blueInk);
+      case 'audio':
+        return (A4UColors.tealSoft, A4UColors.tealText);
+      case 'link':
+        return (A4UColors.amberSoft, A4UColors.amberInk);
+      default:
+        return (A4UColors.blueSoft, A4UColors.blueInk);
+    }
   }
 
   String _getDisplayNameForContentType(String type) {
@@ -190,268 +199,277 @@ class _ContentTypesScreenState extends State<ContentTypesScreen> {
     }
   }
 
+  static String _itemsLabel(int n) => '$n ${n == 1 ? 'item' : 'items'}';
+
+  void _openContentType(String type) {
+    AppNavigator.navigateTo(
+      context: context,
+      page: ContentByTypeScreen(
+        course: widget.course,
+        module: widget.module,
+        contentType: type,
+        displayName: _getDisplayNameForContentType(type),
+        isExamOverviewMode: widget.isExamOverviewMode,
+      ),
+    ).then((_) async {
+      if (!mounted) return;
+      await _refreshUnseenIds();
+    });
+  }
+
+  String _buildSummarySubtitle(int total) {
+    final labels = <String>[];
+    if (_contentByType.containsKey('video')) labels.add('videos');
+    if (_contentByType.containsKey('pdf')) labels.add('PDFs');
+    if (_contentByType.containsKey('image')) labels.add('images');
+    for (final key in _contentByType.keys) {
+      if (key != 'video' && key != 'pdf' && key != 'image') {
+        labels.add(_getDisplayNameForContentType(key).toLowerCase());
+      }
+    }
+    if (labels.isEmpty) return 'No resources yet';
+    final joined = labels.length == 1
+        ? labels.first
+        : '${labels.sublist(0, labels.length - 1).join(', ')} and ${labels.last}';
+    return '$total ${total == 1 ? 'resource' : 'resources'} across $joined';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final total = _contentByType.values.fold<int>(0, (sum, list) => sum + list.length);
+    final videoList = _contentByType['video'];
+
+    // Order secondary types: PDFs, Images, then any remaining types
+    final secondaryKeys = <String>[
+      if (_contentByType.containsKey('pdf')) 'pdf',
+      if (_contentByType.containsKey('image')) 'image',
+      ..._contentByType.keys.where((k) => k != 'video' && k != 'pdf' && k != 'image'),
+    ];
+
     return PopScope(
-      canPop: true, // [CHANGED] Exam overview mode no longer blocks back navigation
-      // onPopInvokedWithResult: (bool didPop, dynamic result) {
-      //   if (!didPop && widget.isExamOverviewMode) {
-      //     ScaffoldMessenger.of(context).showSnackBar(
-      //       const SnackBar(
-      //         content: Text(
-      //           'Please watch the Exam Overview before accessing the app',
-      //           style: TextStyle(color: Colors.white),
-      //         ),
-      //         backgroundColor: Colors.orange,
-      //         duration: Duration(seconds: 3),
-      //       ),
-      //     );
-      //   }
-      // },
+      canPop: true,
       child: Scaffold(
-        backgroundColor: AppColors.surface,
-        appBar: AppBar(
-          backgroundColor: AppColors.surface,
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-          // [CHANGED] Always show back button
-          leading: IconButton(
-                icon: const Icon(Icons.arrow_back_rounded, color: AppColors.onSurface),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-          title: Text(
-            widget.module.title,
-            style: GoogleFonts.inter(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primary,
-            ),
-          ),
-        ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.secondary),
-            )
-          : _errorMessage != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.error_outline,
-                          size: 64,
-                          color: Colors.red,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Error Loading Content',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _errorMessage!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.grey),
-                        ),
-                        const SizedBox(height: 24),
-                        ElevatedButton(
-                          onPressed: _loadContent,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                          ),
-                          child: const Text('Retry'),
-                        ),
-                      ],
+        backgroundColor: A4UColors.bg,
+        extendBody: true,
+        body: SafeArea(
+          bottom: false,
+          child: _isLoading
+              ? Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: A4UBreadcrumbBar(
+                        onBack: () => Navigator.of(context).pop(),
+                        trail: [widget.course.title],
+                        current: widget.module.title,
+                      ),
                     ),
-                  ),
+                    const Expanded(
+                      child: Center(
+                        child: CircularProgressIndicator(color: A4UColors.teal),
+                      ),
+                    ),
+                  ],
                 )
-              : _contentByType.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24.0),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.folder_open,
-                              size: 64,
-                              color: Colors.grey,
-                            ),
-                            SizedBox(height: 16),
-                            Text(
-                              'No Content Available',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
+              : _errorMessage != null
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
+                      child: Column(
+                        children: [
+                          A4UBreadcrumbBar(
+                            onBack: () => Navigator.of(context).pop(),
+                            trail: [widget.course.title],
+                            current: widget.module.title,
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const A4UIconTile(
+                                    icon: Icons.error_outline_rounded,
+                                    size: 64,
+                                    radius: 20,
+                                    iconSize: 30,
+                                    background: A4UColors.redSoft,
+                                    foreground: A4UColors.redInk,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text('Error loading content', style: A4UText.heading(20)),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _errorMessage!,
+                                    textAlign: TextAlign.center,
+                                    style: A4UText.body(14, color: A4UColors.muted),
+                                  ),
+                                  const SizedBox(height: 24),
+                                  A4UButton(
+                                    label: 'Retry',
+                                    icon: Icons.refresh_rounded,
+                                    height: 50,
+                                    onPressed: _loadContent,
+                                  ),
+                                ],
                               ),
                             ),
-                            SizedBox(height: 8),
-                            Text(
-                              'This module doesn\'t have any content yet.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.grey),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     )
-                  : Column(
+                  : ListView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
                       children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(20),
+                        A4UBreadcrumbBar(
+                          onBack: () => Navigator.of(context).pop(),
+                          trail: [widget.course.title],
+                          current: widget.module.title,
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          widget.module.title,
+                          style: A4UText.heading(30, letterSpacing: -0.6),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _buildSummarySubtitle(total),
+                          style: A4UText.body(15, color: A4UColors.muted),
+                        ),
+                        const SizedBox(height: 24),
+                        if (_contentByType.isEmpty)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: A4UColors.border),
+                            ),
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // Content Header
-                                Text(
-                                  'Content',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.onSurface,
-                                  ),
+                                const A4UIconTile(
+                                  icon: Icons.folder_open_rounded,
+                                  size: 64,
+                                  radius: 20,
+                                  iconSize: 30,
+                                  background: A4UColors.fill,
+                                  foreground: A4UColors.muted,
                                 ),
                                 const SizedBox(height: 16),
-                                
-                                // Content Type Cards
-                                ..._contentByType.entries.toList().asMap().entries.map((mapEntry) {
-                                  final index = mapEntry.key;
-                                  final entry = mapEntry.value;
-                                  final type = entry.key;
-                                  final contents = entry.value;
-                                  final color = _getColorForContentType(type, index);
-                                  final icon = _getIconForContentType(type);
-                                  final displayName = _getDisplayNameForContentType(type);
-
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 16),
-                                    child: _buildContentTypeCard(
-                                      type: type,
-                                      contents: contents,
-                                      displayName: displayName,
-                                      color: color,
-                                      icon: icon,
-                                    ),
-                                  );
-                                }),
+                                Text('No content available', style: A4UText.heading(19)),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'This module doesn’t have any content yet.',
+                                  textAlign: TextAlign.center,
+                                  style: A4UText.body(14, color: A4UColors.muted),
+                                ),
                               ],
                             ),
-                          ),
-                        ),
+                          )
+                        else ...[
+                          // ── Videos feature card ──
+                          if (videoList != null && videoList.isNotEmpty) ...[
+                            _buildVideosFeatureCard(videoList),
+                            const SizedBox(height: 12),
+                          ],
+
+                          // ── Other content types in 2-column rows ──
+                          for (var i = 0; i < secondaryKeys.length; i += 2) ...[
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _buildSmallTile(
+                                    secondaryKeys[i],
+                                    _contentByType[secondaryKeys[i]]!,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                if (i + 1 < secondaryKeys.length)
+                                  Expanded(
+                                    child: _buildSmallTile(
+                                      secondaryKeys[i + 1],
+                                      _contentByType[secondaryKeys[i + 1]]!,
+                                    ),
+                                  )
+                                else
+                                  const Expanded(child: SizedBox.shrink()),
+                              ],
+                            ),
+                            if (i + 2 < secondaryKeys.length) const SizedBox(height: 12),
+                          ],
+                        ],
                       ],
                     ),
-      // [CHANGED] Always show bottom navigation
-      bottomNavigationBar: CustomBottomNavigation(
-            selectedIndex: _selectedIndex,
-            onTap: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
-              CustomBottomNavigation.handleNavigation(context, index);
-            },
-          ),
+        ),
+        bottomNavigationBar: CustomBottomNavigation(
+          selectedIndex: _selectedIndex,
+          onTap: (index) {
+            setState(() {
+              _selectedIndex = index;
+            });
+            CustomBottomNavigation.handleNavigation(context, index);
+          },
+        ),
       ),
     );
   }
 
-  /// Build a content-type card — Stitch design with accent strip.
-  Widget _buildContentTypeCard({
-    required String type,
-    required List<ContentModel> contents,
-    required String displayName,
-    required Color color,
-    required IconData icon,
-  }) {
+  Widget _buildVideosFeatureCard(List<ContentModel> contents) {
     final showBadge = _hasUpdateBadgeForType(contents);
-
-    return GestureDetector(
-      onTap: () {
-        AppNavigator.navigateTo(
-          context: context,
-          page: ContentByTypeScreen(
-            course: widget.course,
-            module: widget.module,
-            contentType: type,
-            displayName: displayName,
-            isExamOverviewMode: widget.isExamOverviewMode,
-          ),
-        ).then((_) async {
-          if (!mounted) return;
-          await _refreshUnseenIds();
-        });
-      },
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 4,
-              offset: const Offset(0, 1),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
+    return A4UTappable(
+      onTap: () => _openContentType('video'),
+      radius: 24,
+      color: A4UColors.navy,
+      child: SizedBox(
+        height: 168,
         child: Stack(
           children: [
-            Positioned(
-              left: 0, top: 0, bottom: 0,
-              child: Container(width: 6, color: color),
+            const Positioned(
+              right: -30,
+              bottom: -60,
+              child: A4UDecorRing(size: 180, filled: true, color: Color(0x2912B3A0)),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-              child: Row(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(icon, size: 22, color: color),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayName,
-                          style: GoogleFonts.inter(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.onSurface,
-                            letterSpacing: 0.14,
-                          ),
+                  Row(
+                    children: [
+                      const A4UIconTile(
+                        icon: Icons.play_arrow_rounded,
+                        size: 48,
+                        radius: 15,
+                        iconSize: 26,
+                        background: A4UColors.teal,
+                        foreground: A4UColors.tealInk,
+                      ),
+                      const Spacer(),
+                      if (showBadge) ...[
+                        const A4UPill(
+                          'New',
+                          background: A4UColors.teal,
+                          foreground: A4UColors.tealInk,
+                          fontSize: 11,
+                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${contents.length} ${contents.length == 1 ? 'Item' : 'Items'}',
-                          style: GoogleFonts.inter(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w400,
-                            color: AppColors.onSurfaceVariant,
-                          ),
-                        ),
+                        const SizedBox(width: 8),
                       ],
-                    ),
+                      Text(
+                        _itemsLabel(contents.length),
+                        style: A4UText.body(13, color: A4UColors.mutedOnDark),
+                      ),
+                    ],
                   ),
-                  if (showBadge) _buildUpdateBadgePill(),
-                  const SizedBox(width: 4),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppColors.outline,
-                    size: 20,
+                  const Spacer(),
+                  Text(
+                    'Videos',
+                    style: A4UText.heading(22, color: Colors.white, letterSpacing: 0),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Watch the lectures for this module',
+                    style: A4UText.body(14, color: A4UColors.mutedOnDark),
                   ),
                 ],
               ),
@@ -462,26 +480,47 @@ class _ContentTypesScreenState extends State<ContentTypesScreen> {
     );
   }
 
-  /// Teal update badge pill.
-  Widget _buildUpdateBadgePill() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.secondaryContainer,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget _buildSmallTile(String type, List<ContentModel> contents) {
+    final showBadge = _hasUpdateBadgeForType(contents);
+    final (bg, fg) = _getTileColors(type);
+    return A4UTappable(
+      onTap: () => _openContentType(type),
+      radius: 22,
+      shadow: A4UShadows.card,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.circle, size: 6, color: AppColors.onSecondaryContainer),
-          const SizedBox(width: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              A4UIconTile(
+                icon: _getIconForContentType(type),
+                size: 46,
+                iconSize: 22,
+                background: bg,
+                foreground: fg,
+              ),
+              const Spacer(),
+              if (showBadge)
+                const A4UPill(
+                  'New',
+                  fontSize: 11,
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                ),
+            ],
+          ),
+          const SizedBox(height: 22),
           Text(
-            'New',
-            style: GoogleFonts.inter(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onSecondaryContainer,
-            ),
+            _getDisplayNameForContentType(type),
+            style: A4UText.heading(17),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            _itemsLabel(contents.length),
+            style: A4UText.body(13, color: A4UColors.muted),
           ),
         ],
       ),
