@@ -7,6 +7,7 @@ import '../services/attachment_service.dart';
 import '../services/auth_service.dart';
 import '../services/auth_persistence_service.dart';
 import '../utils/app_colors.dart';
+import '../ui/a4u_theme.dart';
 import '../widgets/past_questions_message_bubble.dart';
 import '../widgets/attachment_picker.dart';
 import '../widgets/protected_course_content.dart';
@@ -255,7 +256,7 @@ class _PastQuestionsScreenState extends State<PastQuestionsScreen>
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: A4UColors.bg,
       appBar: _buildAppBar(theme),
       body: ProtectedCourseContent(
         contentTitle: 'Past Questions',
@@ -266,7 +267,7 @@ class _PastQuestionsScreenState extends State<PastQuestionsScreen>
               // Messages list
               Expanded(
                 child: Container(
-                  color: Colors.grey[100],
+                  color: A4UColors.bg,
                   child: _buildMessagesList(currentUser),
                 ),
               ),
@@ -281,18 +282,22 @@ class _PastQuestionsScreenState extends State<PastQuestionsScreen>
 
   PreferredSizeWidget _buildAppBar(ThemeData theme) {
     return AppBar(
-      backgroundColor: Colors.white,
-      elevation: 0.5,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.black),
-        onPressed: () => Navigator.pop(context),
+      backgroundColor: A4UColors.navy,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      leadingWidth: 64,
+      leading: Padding(
+        padding: const EdgeInsets.only(left: 16, top: 6, bottom: 6),
+        child: A4USquareButton.back(dark: true, onTap: () => Navigator.pop(context)),
       ),
       title: const Text(
         'Past Questions',
         style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-          color: Colors.black,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
         ),
       ),
       actions: [
@@ -306,7 +311,7 @@ class _PastQuestionsScreenState extends State<PastQuestionsScreen>
                 turns: _refreshRotationAnimation,
                 child: Icon(
                   Icons.refresh,
-                  color: _isRefreshing ? Colors.grey[400] : Colors.black,
+                  color: _isRefreshing ? A4UColors.mutedOnDark : Colors.white,
                 ),
               ),
               onPressed: _isRefreshing ? null : _handleRefresh,

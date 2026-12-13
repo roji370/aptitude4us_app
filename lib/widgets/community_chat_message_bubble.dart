@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/community_chat_message.dart';
 import '../services/attachment_service.dart';
+import '../ui/a4u_theme.dart';
 import '../widgets/attachment_preview.dart';
 import '../utils/responsive_helper.dart';
 
@@ -195,40 +196,21 @@ class _CommunityChatMessageBubbleState extends State<CommunityChatMessageBubble>
     );
   }
 
+  bool get _isAdminMessage {
+    final name = widget.message.senderName.toLowerCase();
+    return name.contains('admin') || widget.message.senderId.toLowerCase() == 'admin';
+  }
+
   Widget _buildAvatar(BuildContext context) {
     final senderName = widget.message.senderName;
-    final avatarSize = ResponsiveHelper.adaptiveFontSize(context, 32.0);
+    final avatarColor = _isAdminMessage ? A4UColors.navy : const Color(0xFF0E7C70);
 
-    return Container(
-      width: avatarSize,
-      height: avatarSize,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Theme.of(context).colorScheme.primary,
-            Theme.of(context).colorScheme.primaryContainer,
-          ],
-        ),
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-            blurRadius: ResponsiveHelper.getAdaptiveElevation(context),
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Center(
-        child: Text(
-          senderName.isNotEmpty ? senderName[0].toUpperCase() : '?',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onPrimary,
-            fontSize: ResponsiveHelper.adaptiveFontSize(context, 14.0),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+    return CircleAvatar(
+      radius: 16,
+      backgroundColor: avatarColor,
+      child: Text(
+        senderName.isNotEmpty ? senderName[0].toUpperCase() : '?',
+        style: A4UText.body(13, color: Colors.white, weight: FontWeight.w700),
       ),
     );
   }
@@ -430,130 +412,67 @@ class _CommunityChatMessageBubbleState extends State<CommunityChatMessageBubble>
         ),
         child: Container(
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.75,
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
           ),
-          padding: EdgeInsets.symmetric(
-            horizontal: ResponsiveHelper.getAdaptiveSpacing(
-              context,
-              compact: 14.0,
-              regular: 16.0,
-              pro: 18.0,
-              large: 20.0,
-              extraLarge: 22.0,
-            ),
-            vertical: ResponsiveHelper.getAdaptiveSpacing(
-              context,
-              compact: 10.0,
-              regular: 12.0,
-              pro: 14.0,
-              large: 16.0,
-              extraLarge: 18.0,
-            ),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            gradient: isMe
-                ? LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      colorScheme.primary,
-                      colorScheme.primary.withValues(alpha: 0.9),
-                    ],
-                  )
-                : null,
-            color: isMe ? null : colorScheme.surfaceContainerHigh,
+            color: isMe ? A4UColors.navy : Colors.white,
             borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(
-                ResponsiveHelper.getAdaptiveSpacing(
-                  context,
-                  compact: 18.0,
-                  regular: 20.0,
-                  pro: 22.0,
-                  large: 24.0,
-                  extraLarge: 26.0,
-                ),
-              ),
-              topRight: Radius.circular(
-                ResponsiveHelper.getAdaptiveSpacing(
-                  context,
-                  compact: 18.0,
-                  regular: 20.0,
-                  pro: 22.0,
-                  large: 24.0,
-                  extraLarge: 26.0,
-                ),
-              ),
-              bottomLeft: Radius.circular(
-                isMe
-                    ? ResponsiveHelper.getAdaptiveSpacing(
-                        context,
-                        compact: 18.0,
-                        regular: 20.0,
-                        pro: 22.0,
-                        large: 24.0,
-                        extraLarge: 26.0,
-                      )
-                    : ResponsiveHelper.getAdaptiveSpacing(
-                        context,
-                        compact: 4.0,
-                        regular: 6.0,
-                        pro: 8.0,
-                        large: 8.0,
-                        extraLarge: 10.0,
-                      ),
-              ),
-              bottomRight: Radius.circular(
-                isMe
-                    ? ResponsiveHelper.getAdaptiveSpacing(
-                        context,
-                        compact: 4.0,
-                        regular: 6.0,
-                        pro: 8.0,
-                        large: 8.0,
-                        extraLarge: 10.0,
-                      )
-                    : ResponsiveHelper.getAdaptiveSpacing(
-                        context,
-                        compact: 18.0,
-                        regular: 20.0,
-                        pro: 22.0,
-                        large: 24.0,
-                        extraLarge: 26.0,
-                      ),
-              ),
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(isMe ? 18 : 6),
+              bottomRight: Radius.circular(isMe ? 6 : 18),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: (isMe ? colorScheme.primary : colorScheme.shadow)
-                    .withValues(alpha: 0.1),
-                blurRadius: ResponsiveHelper.getAdaptiveElevation(context),
-                offset: const Offset(0, 2),
-              ),
-            ],
+            boxShadow: isMe
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x0D0B1530),
+                      blurRadius: 2,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Sender name for received messages
               if (!isMe) ...[
-                Text(
-                  widget.message.senderName,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.primary,
-                    fontSize: ResponsiveHelper.adaptiveFontSize(context, 12.0),
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        widget.message.senderName,
+                        style: A4UText.body(
+                          12,
+                          color: _isAdminMessage ? A4UColors.navy : A4UColors.tealText,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (_isAdminMessage) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: A4UColors.tealSoft,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'ADMIN',
+                          style: A4UText.body(
+                            10,
+                            color: A4UColors.tealText,
+                            weight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                SizedBox(
-                  height: ResponsiveHelper.getAdaptiveSpacing(
-                    context,
-                    compact: 4.0,
-                    regular: 6.0,
-                    pro: 6.0,
-                    large: 8.0,
-                    extraLarge: 8.0,
-                  ),
-                ),
+                const SizedBox(height: 3),
               ],
 
               // Attachment preview
@@ -562,28 +481,17 @@ class _CommunityChatMessageBubbleState extends State<CommunityChatMessageBubble>
                   attachment: widget.message.attachment!,
                   isCompact: true,
                 ),
-                if (widget.message.text.isNotEmpty)
-                  SizedBox(
-                    height: ResponsiveHelper.getAdaptiveSpacing(
-                      context,
-                      compact: 8.0,
-                      regular: 10.0,
-                      pro: 12.0,
-                      large: 14.0,
-                      extraLarge: 16.0,
-                    ),
-                  ),
+                if (widget.message.text.isNotEmpty) const SizedBox(height: 8),
               ],
 
               // Message text
               if (widget.message.text.isNotEmpty)
                 Text(
                   widget.message.text,
-                  style: TextStyle(
-                    color: isMe ? colorScheme.onPrimary : colorScheme.onSurface,
-                    fontSize: ResponsiveHelper.adaptiveFontSize(context, 15.0),
-                    height: 1.4,
-                    fontWeight: FontWeight.w400,
+                  style: A4UText.body(
+                    15,
+                    color: isMe ? Colors.white : A4UColors.navy,
+                    height: 1.45,
                   ),
                 ),
             ],
@@ -683,16 +591,16 @@ class _CommunityChatMessageBubbleState extends State<CommunityChatMessageBubble>
           iconColor = theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5);
           break;
         case 'sent':
-          iconData = Icons.check;
-          iconColor = theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7);
+          iconData = Icons.done_rounded;
+          iconColor = const Color(0xFF0E9E8D);
           break;
         case 'delivered':
-          iconData = Icons.done_all;
-          iconColor = theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7);
+          iconData = Icons.done_all_rounded;
+          iconColor = const Color(0xFF0E9E8D);
           break;
         case 'read':
-          iconData = Icons.done_all;
-          iconColor = theme.colorScheme.primary;
+          iconData = Icons.done_all_rounded;
+          iconColor = A4UColors.teal;
           break;
         default:
           iconData = Icons.check;
