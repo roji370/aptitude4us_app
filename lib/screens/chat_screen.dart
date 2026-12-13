@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../services/chat_service.dart';
 import '../services/attachment_service.dart';
 import '../utils/app_colors.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/chat_merge.dart';
 import '../widgets/attachment_picker.dart';
 import '../utils/logger.dart';
@@ -831,45 +832,66 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: A4UColors.bg,
       resizeToAvoidBottomInset: true,
-      appBar: _buildAppBar(theme),
       body: ProtectedCourseContent(
         contentTitle: 'Admin Chat',
-        child: SafeArea(
-          bottom: false, // Remove bottom safe area padding
-          child: _buildBody(),
+        child: Column(
+          children: [
+            _buildChatHeader(),
+            Expanded(child: _buildBody()),
+          ],
         ),
       ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar(ThemeData theme) {
-    return AppBar(
-      backgroundColor: Colors.white,
-      elevation: 0.5,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.black),
-        onPressed: () => Navigator.pop(context),
+  Widget _buildChatHeader() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: A4UColors.borderSoft)),
       ),
-      title: const Text(
-        'Chat',
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-          color: Colors.black,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+          child: Row(
+            children: [
+              A4USquareButton.back(
+                outlined: false,
+                onTap: () => Navigator.pop(context),
+              ),
+              const SizedBox(width: 12),
+              const A4UIconTile(
+                icon: Icons.chat_bubble_outline_rounded,
+                background: A4UColors.navy,
+                foreground: A4UColors.tealBright,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Chat with admin', style: A4UText.heading(17)),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Get help with your account',
+                      style: A4UText.body(12, color: A4UColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              A4USquareButton(
+                icon: Icons.refresh_rounded,
+                tooltip: 'Refresh messages',
+                onTap: () => _loadInitialMessages(),
+              ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.refresh, color: Colors.black),
-          onPressed: () => _loadInitialMessages(),
-          tooltip: 'Refresh',
-        ),
-      ],
     );
   }
 
@@ -887,7 +909,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
         // Messages list
         Expanded(
           child: Container(
-            color: Colors.grey[100],
+            color: A4UColors.bg,
             child: Stack(
               children: [
                 _buildMessagesList(),
@@ -953,7 +975,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   Widget _buildLoadingState() {
     // Skeleton loader for smoother perceived performance
     return Container(
-      color: Colors.grey[100],
+      color: A4UColors.bg,
       child: ListView.builder(
         padding: EdgeInsets.all(
           ResponsiveHelper.getAdaptiveSpacing(
@@ -1291,134 +1313,81 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   Widget _buildMessageInput() {
     return Container(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 8,
-        bottom: MediaQuery.of(context).padding.bottom + 8,
-      ),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
+        border: Border(top: BorderSide(color: A4UColors.borderSoft)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Attachment Button
-          GestureDetector(
-            onTap: () {
-              _showAttachmentPicker(context);
-            },
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              child: Icon(
-                Icons.attach_file,
-                color: Colors.grey[600],
-                size: 24,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 10),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              A4USquareButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Attach file',
+                onTap: () => _showAttachmentPicker(context),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          
-          // Pill-shaped Text Input Field (matching search bar design)
-          Expanded(
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(100),
-                border: Border.all(
-                  color: Colors.grey[300]!,
-                  width: 1,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.03),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: A4UColors.fill,
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(100),
-                child: TextField(
-                  controller: _messageController,
-                  focusNode: _inputFocusNode,
-                  decoration: InputDecoration(
-                    hintText: 'Type a message',
-                    hintStyle: TextStyle(
-                      fontSize: 15,
-                      color: Colors.grey[400],
+                  child: TextField(
+                    controller: _messageController,
+                    focusNode: _inputFocusNode,
+                    minLines: 1,
+                    maxLines: 5,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: A4UText.body(15),
+                    cursorColor: A4UColors.teal,
+                    onSubmitted: (_) => _sendMessage(),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'Write a message…',
+                      hintStyle: A4UText.body(15, color: A4UColors.muted),
                     ),
-                    // Explicitly set all border states to maintain rounded corners
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(100),
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(100),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(100),
-                      borderSide: BorderSide.none,
-                    ),
-                    errorBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(100),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedErrorBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(100),
-                      borderSide: BorderSide.none,
-                    ),
-                    disabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(100),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
                   ),
-                  maxLines: null,
-                  textCapitalization: TextCapitalization.sentences,
-                  onSubmitted: (_) => _sendMessage(),
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: A4UTappable(
+                  onTap: _isSending ? null : _sendMessage,
+                  radius: 16,
+                  color: A4UColors.teal,
+                  child: Center(
+                    child: _isSending
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                A4UColors.tealInk,
+                              ),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: A4UColors.tealInk,
+                            semanticLabel: 'Send',
+                          ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          
-          // Send Button
-          GestureDetector(
-            onTap: _sendMessage,
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              child: _isSending
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(AppColors.secondary),
-                      ),
-                    )
-                  : Icon(
-                      Icons.send,
-                      color: Colors.grey[600],
-                      size: 24,
-                    ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
