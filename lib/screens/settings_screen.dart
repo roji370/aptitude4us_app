@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../utils/app_colors.dart';
 import '../utils/logger.dart';
 import '../utils/responsive_helper.dart';
+import '../ui/a4u_theme.dart';
 
 /// Settings screen with password change and account management features
 class SettingsScreen extends StatefulWidget {
@@ -39,29 +40,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isTablet = ResponsiveHelper.isTablet(context);
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(
-        title: const Text('Settings'),
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.primary,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(isTablet ? 32.0 : 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildUserInfo(),
-              const SizedBox(height: 32),
-              _buildPasswordSection(),
-              const SizedBox(height: 32),
-              _buildAccountSection(),
-            ],
+      backgroundColor: A4UColors.bg,
+      body: Column(
+        children: [
+          A4UNavyHeader(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Row(
+              children: [
+                A4USquareButton.back(
+                  dark: true,
+                  outlined: false,
+                  onTap: () => Navigator.maybePop(context),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text('Settings',
+                      style: A4UText.heading(22, color: Colors.white)),
+                ),
+              ],
+            ),
           ),
-        ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(isTablet ? 32.0 : 20.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildUserInfo(),
+                    const SizedBox(height: 20),
+                    _buildPasswordSection(),
+                    const SizedBox(height: 20),
+                    _buildAccountSection(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  BoxDecoration _cardDecoration() => BoxDecoration(
+        color: A4UColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: A4UShadows.card,
+      );
+
+  InputDecoration _fieldDecoration(String label, IconData icon, Widget suffix) {
+    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: c, width: w),
+        );
+    return InputDecoration(
+      labelText: label,
+      labelStyle: A4UText.body(14, color: A4UColors.muted),
+      prefixIcon: Icon(icon, color: A4UColors.muted, size: 20),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: A4UColors.fill,
+      border: border(A4UColors.border),
+      enabledBorder: border(A4UColors.border),
+      focusedBorder: border(A4UColors.teal, 1.5),
+      errorBorder: border(A4UColors.redInk),
+      focusedErrorBorder: border(A4UColors.redInk, 1.5),
     );
   }
 
@@ -74,53 +118,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return Container(
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Center(child: CircularProgressIndicator()),
+                decoration: _cardDecoration(),
+                child: const Center(child: CircularProgressIndicator(color: A4UColors.teal)),
               );
             }
 
             final userData = snapshot.data;
             final user = authService.currentUser;
+            final infoRows = <(String, String)>[
+              ('Email', user?.email ?? 'Not available'),
+              if (userData?.mobile != null && userData!.mobile!.isNotEmpty)
+                ('Mobile', userData.mobile!),
+              if (userData?.dateOfJoining != null)
+                (
+                  'Date of Joining',
+                  DateFormat('MMM dd, yyyy').format(userData!.dateOfJoining!),
+                ),
+              if (userData?.examDate != null)
+                (
+                  'Exam Date',
+                  DateFormat('MMM dd, yyyy').format(userData!.examDate!),
+                ),
+              if (userData?.subscriptionPeriod != null &&
+                  userData!.subscriptionPeriod!.isNotEmpty)
+                ('Subscription Period', userData.subscriptionPeriod!),
+            ];
 
             return Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
+              decoration: _cardDecoration(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Text(
-                        'Profile Information',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.onSurface,
-                        ),
-                      ),
+                      Text('Profile Information', style: A4UText.heading(18)),
                       const Spacer(),
                       IconButton(
-                        icon: Icon(Icons.edit, color: AppColors.primary),
+                        icon: const Icon(Icons.edit_outlined, color: A4UColors.navy),
                         tooltip: 'Edit Profile',
                         onPressed: () async {
                           // Navigate to profile edit and refresh when returning
@@ -153,38 +188,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Center(
                       child: CircleAvatar(
                         radius: 50,
-                        backgroundColor: AppColors.primary.withOpacity(0.1),
-                        child: Icon(Icons.person, size: 50, color: AppColors.primary),
+                        backgroundColor: A4UColors.tealSoft,
+                        child: const Icon(Icons.person, size: 50, color: A4UColors.tealText),
                       ),
                     ),
                   const SizedBox(height: 20),
 
-                  _buildInfoRow('Email', user?.email ?? 'Not available'),
-                  const SizedBox(height: 12),
-
-                  if (userData?.mobile != null && userData!.mobile!.isNotEmpty) ...[
-                    _buildInfoRow('Mobile', userData.mobile!),
-                    const SizedBox(height: 12),
-                  ],
-
-                  if (userData?.dateOfJoining != null) ...[
-                    _buildInfoRow(
-                      'Date of Joining',
-                      DateFormat('MMM dd, yyyy').format(userData!.dateOfJoining!),
+                  for (int i = 0; i < infoRows.length; i++) ...[
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: i == 0 ? 0 : 12,
+                        bottom: i == infoRows.length - 1 ? 0 : 12,
+                      ),
+                      child: _buildInfoRow(infoRows[i].$1, infoRows[i].$2),
                     ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  if (userData?.examDate != null) ...[
-                    _buildInfoRow(
-                      'Exam Date',
-                      DateFormat('MMM dd, yyyy').format(userData!.examDate!),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  if (userData?.subscriptionPeriod != null && userData!.subscriptionPeriod!.isNotEmpty) ...[
-                    _buildInfoRow('Subscription Period', userData.subscriptionPeriod!),
+                    if (i < infoRows.length - 1)
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: A4UColors.borderSoft,
+                      ),
                   ],
                 ],
               ),
@@ -199,18 +222,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 80,
-          child: Text(
-            '$label:',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: AppColors.onSurface.withOpacity(0.7),
-            ),
-          ),
+        Text(
+          label,
+          style: A4UText.body(13, color: A4UColors.muted, weight: FontWeight.w500),
         ),
+        const SizedBox(width: 16),
         Expanded(
-          child: Text(value, style: TextStyle(color: AppColors.onSurface)),
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: A4UText.body(14, color: A4UColors.navy, weight: FontWeight.w600),
+          ),
         ),
       ],
     );
@@ -219,37 +241,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildPasswordSection() {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: _cardDecoration(),
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Change Password',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.onSurface,
-              ),
-            ),
+            Text('Change Password', style: A4UText.heading(18)),
             const SizedBox(height: 16),
             Text(
               'Enter your current password and choose a new one.',
-              style: TextStyle(
-                color: AppColors.onSurface.withOpacity(0.7),
-                fontSize: 14,
-              ),
+              style: A4UText.body(14, color: A4UColors.muted),
             ),
             const SizedBox(height: 20),
 
@@ -257,29 +259,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextFormField(
               controller: _currentPasswordController,
               obscureText: !_showCurrentPassword,
-              decoration: InputDecoration(
-                labelText: 'Current Password',
-                prefixIcon: const Icon(Icons.lock_outline),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _showCurrentPassword
-                        ? Icons.visibility_off
-                        : Icons.visibility,
-                  ),
+              decoration: _fieldDecoration('Current Password', Icons.lock_outline, IconButton(
+                  icon: Icon(_showCurrentPassword ? Icons.visibility_off : Icons.visibility, color: A4UColors.muted),
                   onPressed: () {
                     setState(() {
                       _showCurrentPassword = !_showCurrentPassword;
                     });
                   },
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: AppColors.primary),
-                ),
-              ),
+                )),
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return 'Please enter your current password';
@@ -293,27 +280,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextFormField(
               controller: _newPasswordController,
               obscureText: !_showNewPassword,
-              decoration: InputDecoration(
-                labelText: 'New Password',
-                prefixIcon: const Icon(Icons.lock),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _showNewPassword ? Icons.visibility_off : Icons.visibility,
-                  ),
+              decoration: _fieldDecoration('New Password', Icons.lock, IconButton(
+                  icon: Icon(_showNewPassword ? Icons.visibility_off : Icons.visibility, color: A4UColors.muted),
                   onPressed: () {
                     setState(() {
                       _showNewPassword = !_showNewPassword;
                     });
                   },
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: AppColors.primary),
-                ),
-              ),
+                )),
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return 'Please enter a new password';
@@ -330,29 +304,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextFormField(
               controller: _confirmPasswordController,
               obscureText: !_showConfirmPassword,
-              decoration: InputDecoration(
-                labelText: 'Confirm New Password',
-                prefixIcon: const Icon(Icons.lock),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _showConfirmPassword
-                        ? Icons.visibility_off
-                        : Icons.visibility,
-                  ),
+              decoration: _fieldDecoration('Confirm New Password', Icons.lock, IconButton(
+                  icon: Icon(_showConfirmPassword ? Icons.visibility_off : Icons.visibility, color: A4UColors.muted),
                   onPressed: () {
                     setState(() {
                       _showConfirmPassword = !_showConfirmPassword;
                     });
                   },
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: AppColors.primary),
-                ),
-              ),
+                )),
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return 'Please confirm your new password';
@@ -366,40 +325,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 24),
 
             // Change Password Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isLoading ? null : _changePassword,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  elevation: 2,
-                ),
-                child:
-                    _isLoading
-                        ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Colors.white,
-                            ),
-                          ),
-                        )
-                        : const Text(
-                          'Change Password',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
+            _isLoading
+                ? const SizedBox(
+                    height: 56,
+                    child: Center(
+                      child: SizedBox(
+                        height: 24,
+                        width: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: A4UColors.teal,
                         ),
-              ),
-            ),
+                      ),
+                    ),
+                  )
+                : A4UButton(
+                    label: 'Change Password',
+                    onPressed: _changePassword,
+                  ),
           ],
         ),
       ),
@@ -409,38 +352,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildAccountSection() {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Account Actions',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.onSurface,
-            ),
-          ),
+          Text('Account Actions', style: A4UText.heading(18)),
           const SizedBox(height: 16),
 
           // Refresh Token Button
-          ListTile(
-            leading: Icon(Icons.refresh, color: AppColors.primary),
-            title: const Text('Refresh Account Data'),
-            subtitle: const Text('Update your account information'),
+          A4UTappable(
             onTap: _refreshAccountData,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+            radius: 16,
+            color: A4UColors.fill,
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                const A4UIconTile(
+                  icon: Icons.refresh_rounded,
+                  size: 40,
+                  radius: 12,
+                  background: A4UColors.tealSoft,
+                  foreground: A4UColors.tealText,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Refresh Account Data',
+                          style: A4UText.body(15, weight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text('Update your account information',
+                          style: A4UText.body(13, color: A4UColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
 
