@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/auth_service.dart';
 import '../services/auth_persistence_service.dart';
@@ -18,6 +18,7 @@ import 'community_chat_screen.dart';
 // import 'past_questions_screen.dart'; // Past Questions chat disabled
 import 'dart:async';
 import 'terms_conditions_screen.dart';
+import '../ui/a4u_theme.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -269,7 +270,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            backgroundColor: AppColors.surface,
+            backgroundColor: A4UColors.bg,
             body: Center(
               child: CircularProgressIndicator(
                 valueColor: AlwaysStoppedAnimation<Color>(AppColors.secondary),
@@ -279,55 +280,111 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
 
         final userData = snapshot.data;
+        final coursesEnrolled = userData?.assignedCourseIds.length ?? 0;
+        final subscriptionActive = context.select<SessionProvider, bool>(
+          (s) => s.hasActiveSubscription,
+        );
+        final versionText = _appVersion.isNotEmpty
+            ? 'Version ${_appVersion.replaceFirst('v', '')}'
+            : '';
 
-        return Scaffold(
-          backgroundColor: AppColors.surface,
-          body: Column(
-            children: [
-              // Top Profile Header Section
-              _buildProfileHeader(context, userData),
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: Scaffold(
+            backgroundColor: A4UColors.bg,
+            body: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                children: [
+                  // ── Navy Header ──
+                  _buildProfileHeader(context, userData),
 
-              // Bottom Content Section
-              Expanded(
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.all(20),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: constraints.maxHeight - 40, // account for padding
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
+                  // ── Content (overlaps header) ──
+                  Transform.translate(
+                    offset: const Offset(0, -48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Column(
+                        children: [
+                          // Summary card
+                          Container(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              boxShadow: A4UShadows.raised,
+                            ),
+                            child: IntrinsicHeight(
+                              child: Row(
                                 children: [
-                                  const SizedBox(height: 10),
+                                  Expanded(
+                                    child: _ProfileStat(
+                                      value: '$coursesEnrolled',
+                                      label: 'Courses enrolled',
+                                    ),
+                                  ),
+                                  const VerticalDivider(
+                                    width: 1,
+                                    thickness: 1,
+                                    color: A4UColors.border,
+                                  ),
+                                  Expanded(
+                                    child: _ProfileStat(
+                                      value: subscriptionActive ? 'Active' : 'Expired',
+                                      label: 'Subscription',
+                                      color: subscriptionActive
+                                          ? A4UColors.tealText
+                                          : A4UColors.amberInk,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
 
-                                  // [DISABLED] Student progress tracking removed from the product.
-                                  // // Learning Progress Card
-                                  // if (currentStreak > 0 || examReadiness > 0 || totalCoursesCompleted > 0)
-                                  //   _buildProgressCard(currentStreak, examReadiness, totalCoursesCompleted),
-
-                                  // Menu Items
+                          // Grouped Menu Card
+                          Container(
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: A4UColors.border),
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: Column(
+                                children: [
                                   _buildMenuItem(
                                     context,
-                                    Icons.settings,
-                                    'Manage Profile',
+                                    Icons.person_outline_rounded,
+                                    'Manage profile',
+                                    'Name, photo and email',
+                                    false,
                                     () {
-                                      // Navigate to Manage Profile with smooth transition
-                                      AdaptiveNavigation.pushNamed(context, '/settings');
+                                      AdaptiveNavigation.pushNamed(context, '/settings')
+                                          .then((_) {
+                                        if (mounted) {
+                                          setState(() {
+                                            _userDataFuture =
+                                                Provider.of<AuthService>(context, listen: false)
+                                                    .getUserData();
+                                          });
+                                        }
+                                      });
                                     },
                                   ),
-                                  const SizedBox(height: 10),
+                                  const Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: Color(0xFFEEF1F6),
+                                  ),
                                   _buildMenuItem(
                                     context,
-                                    Icons.person_outline,
-                                    'Community Chat',
+                                    Icons.groups_outlined,
+                                    'Community chat',
+                                    'Talk with students and admins',
+                                    true,
                                     () {
                                       AdaptiveNavigation.navigateTo(
                                         context: context,
@@ -335,24 +392,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       );
                                     },
                                   ),
-                                  // Past Questions chat - commented out
-                                  // const SizedBox(height: 10),
-                                  // _buildMenuItem(
-                                  //   context,
-                                  //   Icons.quiz_outlined,
-                                  //   'Past Questions',
-                                  //   () {
-                                  //     AdaptiveNavigation.navigateTo(
-                                  //       context: context,
-                                  //       page: const PastQuestionsScreen(),
-                                  //     );
-                                  //   },
-                                  // ),
-                                  const SizedBox(height: 10),
+                                  const Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: Color(0xFFEEF1F6),
+                                  ),
                                   _buildMenuItem(
                                     context,
-                                    Icons.chat_bubble_outline,
-                                    'Chat With Admin',
+                                    Icons.chat_bubble_outline_rounded,
+                                    'Chat with admin',
+                                    'Get help with your account',
+                                    false,
                                     () {
                                       AdaptiveNavigation.navigateTo(
                                         context: context,
@@ -360,11 +410,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       );
                                     },
                                   ),
-                                  const SizedBox(height: 10),
+                                  const Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: Color(0xFFEEF1F6),
+                                  ),
                                   _buildMenuItem(
                                     context,
                                     Icons.description_outlined,
-                                    'Terms And Conditions',
+                                    'Terms and conditions',
+                                    'Content use and copyright',
+                                    true,
                                     () {
                                       AdaptiveNavigation.navigateTo(
                                         context: context,
@@ -374,34 +430,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ],
                               ),
-
-                              // Logout Button at bottom
-                              Column(
-                                children: [
-                                  const SizedBox(height: 16),
-                                  _buildLogoutButton(context),
-                                  const SizedBox(height: 6),
-                                  if (_appVersion.isNotEmpty)
-                                    Text(
-                                      _appVersion,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 11,
-                                        color: AppColors.onSurfaceVariant,
-                                        fontWeight: FontWeight.w400,
-                                      ),
-                                    ),
-                                  const SizedBox(height: 10),
-                                ],
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                          const SizedBox(height: 16),
+
+                          _buildLogoutButton(context),
+                          if (versionText.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            Text(
+                              versionText,
+                              style: A4UText.body(12, color: A4UColors.muted),
+                            ),
+                          ],
+                          const SizedBox(height: 110), // room for floating nav
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
@@ -410,100 +458,115 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildProfileHeader(BuildContext context, UserModel? userData) {
     final photoUrl = userData?.photoUrl;
-    
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppColors.primary,
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            children: [
-              Row(
+    final hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
+    final displayName = userData?.displayName ?? 'User';
+    final initial = displayName.trim().isEmpty ? '?' : displayName.trim()[0].toUpperCase();
+
+    return A4UNavyHeader(
+      ringLeft: -80,
+      ringTop: -60,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 76),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          children: [
+            Text(
+              'Profile',
+              style: A4UText.heading(17, color: Colors.white, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              width: 104,
+              height: 104,
+              child: Stack(
                 children: [
-                  const SizedBox(width: 48),
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        'Profile',
-                        style: GoogleFonts.inter(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: A4UColors.teal,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: A4UColors.navy,
+                        shape: BoxShape.circle,
+                      ),
+                      child: ClipOval(
+                        child: SizedBox(
+                          width: 90,
+                          height: 90,
+                          child: hasPhoto
+                              ? Image.network(
+                                  photoUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => _AvatarInitialFallback(initial: initial),
+                                  loadingBuilder: (context, child, loadingProgress) {
+                                    if (loadingProgress == null) return child;
+                                    return const Center(
+                                      child: CircularProgressIndicator(
+                                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                        strokeWidth: 2,
+                                      ),
+                                    );
+                                  },
+                                )
+                              : _AvatarInitialFallback(initial: initial),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 48),
+                  Positioned(
+                    right: -2,
+                    bottom: 2,
+                    child: Semantics(
+                      button: true,
+                      label: 'Change photo',
+                      child: GestureDetector(
+                        onTap: () {
+                          AdaptiveNavigation.pushNamed(context, '/settings').then((_) {
+                            if (mounted) {
+                              setState(() {
+                                _userDataFuture =
+                                    Provider.of<AuthService>(context, listen: false)
+                                        .getUserData();
+                              });
+                            }
+                          });
+                        },
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: A4UColors.navy, width: 3),
+                          ),
+                          child: const Icon(
+                            Icons.edit_rounded,
+                            size: 14,
+                            color: A4UColors.navy,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 12),
-
-              // Profile Picture
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.3), width: 3),
-                  color: Colors.white.withValues(alpha: 0.15),
-                ),
-                child: ClipOval(
-                  child: photoUrl != null && photoUrl.isNotEmpty
-                      ? Image.network(
-                          photoUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return const Icon(
-                              Icons.account_circle,
-                              size: 74,
-                              color: Colors.white,
-                            );
-                          },
-                          loadingBuilder: (context, child, loadingProgress) {
-                            if (loadingProgress == null) return child;
-                            return const Center(
-                              child: CircularProgressIndicator(
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                strokeWidth: 2,
-                              ),
-                            );
-                          },
-                        )
-                      : const Icon(
-                          Icons.account_circle,
-                          size: 74,
-                          color: Colors.white,
-                        ),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Name
-              Text(
-                userData?.displayName ?? 'User',
-                style: GoogleFonts.inter(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 2),
-
-              // Email
-              Text(
-                userData?.email ?? 'user@example.com',
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  color: Colors.white.withValues(alpha: 0.8),
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              displayName,
+              textAlign: TextAlign.center,
+              style: A4UText.heading(24, color: Colors.white),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              userData?.email ?? 'user@example.com',
+              textAlign: TextAlign.center,
+              style: A4UText.body(14, color: A4UColors.mutedOnDark),
+            ),
+          ],
         ),
       ),
     );
@@ -582,47 +645,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
     BuildContext context,
     IconData icon,
     String title,
+    String subtitle,
+    bool teal,
     VoidCallback onTap,
   ) {
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(12),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                icon,
-                color: AppColors.secondary,
-                size: 20,
-              ),
+            A4UIconTile(
+              icon: icon,
+              size: 40,
+              radius: 12,
+              iconSize: 19,
+              background: teal ? A4UColors.tealSoft : A4UColors.blueSoft,
+              foreground: teal ? A4UColors.tealText : A4UColors.blueInk,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
-              child: Text(
-                title,
-                style: GoogleFonts.inter(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.onSurface,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: A4UText.body(15, weight: FontWeight.w600)),
+                  const SizedBox(height: 1),
+                  Text(subtitle, style: A4UText.body(12, color: A4UColors.muted)),
+                ],
               ),
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.outline,
-              size: 20,
-            ),
+            const Icon(Icons.chevron_right_rounded, color: A4UColors.faint),
           ],
         ),
       ),
@@ -630,26 +682,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildLogoutButton(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: _showLogoutDialog,
-        icon: const Icon(Icons.logout_rounded, size: 18),
-        label: Text(
-          'Sign Out',
-          style: GoogleFonts.inter(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.error,
-          side: BorderSide(color: AppColors.error.withValues(alpha: 0.3)),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
+    return A4UButton(
+      label: 'Sign out',
+      icon: Icons.logout_rounded,
+      variant: A4UButtonVariant.danger,
+      height: 52,
+      onPressed: _showLogoutDialog,
+    );
+  }
+}
+
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat({
+    required this.value,
+    required this.label,
+    this.color = A4UColors.navy,
+  });
+
+  final String value;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(value, style: A4UText.heading(20, color: color, letterSpacing: 0)),
+        Text(label, style: A4UText.body(12, color: A4UColors.muted)),
+      ],
+    );
+  }
+}
+
+class _AvatarInitialFallback extends StatelessWidget {
+  const _AvatarInitialFallback({required this.initial});
+  final String initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: A4UColors.navyCard,
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: A4UText.heading(32, color: A4UColors.tealBright),
       ),
     );
   }

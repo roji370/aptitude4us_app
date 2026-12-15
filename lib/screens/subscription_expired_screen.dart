@@ -1,17 +1,16 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/subscription_service.dart';
-import '../utils/app_colors.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/logger.dart';
-import '../utils/responsive_helper.dart';
 
 /// Screen shown when user's subscription has expired or they don't have access to content
 class SubscriptionExpiredScreen extends StatefulWidget {
   final String? contentTitle;
   final String? courseId;
 
-  const SubscriptionExpiredScreen({Key? key, this.contentTitle, this.courseId})
-    : super(key: key);
+  const SubscriptionExpiredScreen({super.key, this.contentTitle, this.courseId});
 
   @override
   State<SubscriptionExpiredScreen> createState() =>
@@ -22,6 +21,13 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
   final SubscriptionService _subscriptionService = SubscriptionService();
   Map<String, dynamic>? _subscriptionStatus;
   bool _isLoading = true;
+  bool _isRefreshing = false;
+
+  static const _perks = [
+    'Every course and module assigned to you',
+    'Videos, PDFs and image resources',
+    'Community chat and admin support',
+  ];
 
   @override
   void initState() {
@@ -44,7 +50,6 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
     } catch (error) {
       Logger.e('❌ Error loading subscription status: $error');
 
-      // Create fallback status for permission/access errors
       final fallbackStatus = {
         'hasSubscription': false,
         'isActive': false,
@@ -59,14 +64,13 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
           _isLoading = false;
         });
 
-        // Show error snackbar
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error loading subscription: ${error.toString()}'),
-            backgroundColor: Colors.red,
+            backgroundColor: A4UColors.redInk,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
             ),
             action: SnackBarAction(
               label: 'Retry',
@@ -79,110 +83,14 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
-    final isTablet = ResponsiveHelper.isTablet(context);
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Subscription Required'),
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.onSurface,
-        elevation: 0,
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(isTablet ? 32 : 24),
-          child: Column(
-            children: [
-              SizedBox(height: screenSize.height * 0.1),
-              _buildIcon(),
-              const SizedBox(height: 32),
-              _buildTitle(),
-              const SizedBox(height: 16),
-              _buildDescription(),
-              const SizedBox(height: 32),
-              _buildSubscriptionInfo(),
-              const SizedBox(height: 40),
-              _buildActionButtons(),
-              const SizedBox(height: 24),
-              _buildSupportInfo(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildIcon() {
-    return Container(
-      width: 120,
-      height: 120,
-      decoration: BoxDecoration(
-        color: AppColors.primary.withOpacity(0.1),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(Icons.lock_outline, size: 60, color: AppColors.primary),
-    );
-  }
-
-  Widget _buildTitle() {
-    return Text(
-      'Subscription Required',
-      style: TextStyle(
-        fontSize: ResponsiveHelper.isTablet(context) ? 28 : 24,
-        fontWeight: FontWeight.bold,
-        color: AppColors.onSurface,
-      ),
-      textAlign: TextAlign.center,
-    );
-  }
-
-  Widget _buildDescription() {
-    String description =
-        'To access this content, you need an active subscription to Aptitude4us.';
-
-    if (widget.contentTitle != null) {
-      description =
-          'To access "${widget.contentTitle}", you need an active subscription to Aptitude4us.';
-    }
-
-    return Text(
-      description,
-      style: TextStyle(
-        fontSize: 16,
-        color: AppColors.onSurface.withOpacity(0.7),
-        height: 1.5,
-      ),
-      textAlign: TextAlign.center,
-    );
-  }
-
-  Widget _buildSubscriptionInfo() {
-    if (_isLoading) {
-      return const CircularProgressIndicator();
-    }
-
+  ({IconData icon, Color bg, Color fg, String title, String message}) _resolveStatus() {
     if (_subscriptionStatus == null) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.grey[100],
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey[300]!),
-        ),
-        child: Column(
-          children: [
-            Icon(Icons.info_outline, color: Colors.grey[600]),
-            const SizedBox(height: 8),
-            Text(
-              'Unable to load subscription information',
-              style: TextStyle(color: Colors.grey[600]),
-            ),
-          ],
-        ),
+      return (
+        icon: Icons.info_outline_rounded,
+        bg: A4UColors.fill,
+        fg: A4UColors.muted,
+        title: 'Status unavailable',
+        message: 'Unable to load subscription information',
       );
     }
 
@@ -192,212 +100,274 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
     final message = _subscriptionStatus!['message'] as String?;
 
     if (!hasSubscription) {
-      return _buildInfoCard(
-        icon: Icons.new_releases,
-        title: 'No Subscription Found',
-        description:
-            'You don\'t have a subscription yet. Start your learning journey today!',
-        color: Colors.blue,
+      return (
+        icon: Icons.new_releases_outlined,
+        bg: A4UColors.blueSoft,
+        fg: A4UColors.blueInk,
+        title: 'No subscription found',
+        message: 'Start your learning journey with an active plan.',
       );
     }
 
     if (!isActive) {
       final lastEndDate = _subscriptionStatus!['lastEndDate'] as DateTime?;
-      String expiredDescription =
-          'Your subscription has expired. Renew now to continue learning.';
+      String expiredDescription = 'Renew to continue learning';
 
       if (lastEndDate != null) {
         final daysSinceExpiry = DateTime.now().difference(lastEndDate).inDays;
         expiredDescription =
-            'Your subscription expired $daysSinceExpiry day${daysSinceExpiry == 1 ? '' : 's'} ago. Renew now to continue learning.';
+            'Ended $daysSinceExpiry ${daysSinceExpiry == 1 ? 'day' : 'days'} ago · renew to continue learning';
       }
 
-      return _buildInfoCard(
-        icon: Icons.schedule,
-        title: 'Subscription Expired',
-        description: expiredDescription,
-        color: Colors.orange,
+      return (
+        icon: Icons.schedule_rounded,
+        bg: A4UColors.amberSoft,
+        fg: A4UColors.amberInk,
+        title: 'Subscription expired',
+        message: expiredDescription,
       );
     }
 
-    // Should not reach here if access validation worked correctly
-    return _buildInfoCard(
-      icon: Icons.warning,
-      title: 'Access Restricted',
-      description:
-          message ??
-          'There seems to be an issue with your subscription access.',
-      color: Colors.red,
+    return (
+      icon: Icons.warning_amber_rounded,
+      bg: A4UColors.redSoft,
+      fg: A4UColors.redInk,
+      title: 'Access restricted',
+      message: message ?? 'There seems to be an issue with your subscription access.',
     );
   }
 
-  Widget _buildInfoCard({
-    required IconData icon,
-    required String title,
-    required String description,
-    required Color color,
+  @override
+  Widget build(BuildContext context) {
+    final featureName = widget.contentTitle ?? 'Course Library';
+    final status = _resolveStatus();
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: A4UColors.bg,
+        body: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  children: [
+                    // ── Navy Hero ──
+                    A4UNavyHeader(
+                      ringTop: -50,
+                      ringRight: -70,
+                      ringSize: 220,
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 76),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            A4USquareButton.back(
+                              dark: true,
+                              onTap: () {
+                                if (Navigator.canPop(context)) {
+                                  Navigator.maybePop(context);
+                                } else {
+                                  _handleBackToHome();
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 24),
+                            const A4UIconTile(
+                              icon: Icons.lock_outline_rounded,
+                              size: 56,
+                              radius: 18,
+                              iconSize: 26,
+                              background: A4UColors.teal,
+                              foreground: A4UColors.tealInk,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Unlock the\n$featureName',
+                              style: A4UText.heading(28,
+                                  color: Colors.white, height: 1.15),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'An active Aptitude4us subscription gives you access to every course assigned to you.',
+                              style: A4UText.body(15,
+                                  color: A4UColors.mutedOnDark, height: 1.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // ── Cards overlapping the hero ──
+                    Transform.translate(
+                      offset: const Offset(0, -44),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Column(
+                          children: [
+                            _isLoading
+                                ? Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(20),
+                                      boxShadow: A4UShadows.raised,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const SizedBox(
+                                          width: 24,
+                                          height: 24,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.5,
+                                            color: A4UColors.teal,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Text(
+                                          'Checking subscription status…',
+                                          style: A4UText.body(14,
+                                              color: A4UColors.muted),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : _StatusCard(
+                                    icon: status.icon,
+                                    bg: status.bg,
+                                    fg: status.fg,
+                                    title: status.title,
+                                    message: status.message,
+                                  ),
+                            const SizedBox(height: 16),
+                            const _PerksCard(perks: _perks),
+                            const SizedBox(height: 14),
+                            TextButton(
+                              onPressed: _handleContactSupport,
+                              child: Text(
+                                'Need help? Contact support',
+                                style: A4UText.body(13,
+                                    color: A4UColors.tealText,
+                                    weight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // ── Bottom actions ──
+            SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                children: [
+                  A4UButton(
+                    label: 'Get subscription',
+                    trailingIcon: Icons.arrow_forward_rounded,
+                    onPressed: _handleRenewSubscription,
+                  ),
+                  const SizedBox(height: 10),
+                  A4UButton(
+                    label: _isRefreshing ? 'Checking…' : 'Refresh status',
+                    icon: Icons.refresh_rounded,
+                    variant: A4UButtonVariant.outline,
+                    height: 52,
+                    onPressed: _isRefreshing ? null : _handleRefreshStatus,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showA4USuccessToast(
+    BuildContext context, {
+    String title = 'Subscription activated',
+    String message = 'Access granted. Happy learning!',
   }) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 32),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: color,
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: EdgeInsets.zero,
+          duration: const Duration(seconds: 3),
+          content: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x290B1530),
+                  blurRadius: 32,
+                  offset: Offset(0, 14),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            description,
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.onSurface.withOpacity(0.8),
-              height: 1.4,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionButtons() {
-    return Column(
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _handleRenewSubscription,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              elevation: 2,
-            ),
-            child: const Text(
-              'Get Subscription',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            child: Row(
+              children: [
+                const A4UIconTile(
+                  icon: Icons.check_rounded,
+                  size: 36,
+                  radius: 12,
+                  iconSize: 19,
+                  background: A4UColors.tealSoft,
+                  foreground: A4UColors.tealText,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: A4UText.body(14, weight: FontWeight.w600)),
+                      Text(message, style: A4UText.body(13, color: A4UColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            onPressed: _handleRefreshStatus,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              side: BorderSide(color: AppColors.primary),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Refresh Status',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          onPressed: _handleBackToHome,
-          child: Text(
-            'Back to Home',
-            style: TextStyle(
-              fontSize: 16,
-              color: AppColors.onSurface.withOpacity(0.7),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSupportInfo() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.onSurface.withOpacity(0.1)),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.help_outline,
-            color: AppColors.onSurface.withOpacity(0.6),
-            size: 24,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Need Help?',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: AppColors.onSurface,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Contact our support team if you believe this is an error or if you need assistance with your subscription.',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.onSurface.withOpacity(0.7),
-              height: 1.4,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: _handleContactSupport,
-            child: Text(
-              'Contact Support',
-              style: TextStyle(
-                fontSize: 14,
-                color: AppColors.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+      );
   }
 
   void _handleRenewSubscription() {
     Logger.i('🔄 User requested subscription renewal');
 
-    // TODO: Implement subscription/payment flow
-    // For now, show a dialog
     showDialog(
       context: context,
-      builder:
-          (context) => AlertDialog(
-            title: const Text('Subscription'),
-            content: const Text(
-              'Subscription management will be available soon. Please contact support for assistance.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('OK'),
-              ),
-            ],
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Subscription', style: A4UText.heading(19)),
+        content: Text(
+          'Subscription management will be available soon. Please contact support for assistance.',
+          style: A4UText.body(14, color: A4UColors.body, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('OK',
+                style: A4UText.body(14,
+                    color: A4UColors.navy, weight: FontWeight.w600)),
           ),
+        ],
+      ),
     );
   }
 
@@ -405,26 +375,18 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
     Logger.i('🔄 Refreshing subscription status');
     if (!mounted) return;
     setState(() {
-      _isLoading = true;
+      _isRefreshing = true;
     });
 
-    // Single source of truth: use the *same* predicate the parent
-    // `ProtectedCourseContent` uses. This prevents the bounce-back loop where
-    // we'd pop with `subscriptionActivated: true` based on subscription alone,
-    // only for the parent to immediately re-fail on the course-assignment
-    // check and shove the user right back onto this screen — which previously
-    // forced users to tap "Refresh Status" two or three times before the
-    // assignment write had propagated.
     try {
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser == null) {
         Logger.w('⚠️ No authenticated user during refresh');
         await _loadSubscriptionStatus(forceRefresh: true);
+        if (mounted) setState(() => _isRefreshing = false);
         return;
       }
 
-      // Kick off both checks in parallel so the refresh is no slower than the
-      // old single-subscription fetch was.
       final statusFuture = _subscriptionService.getCurrentUserSubscriptionStatus(
         forceRefresh: true,
       );
@@ -448,21 +410,13 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
       setState(() {
         _subscriptionStatus = status;
         _isLoading = false;
+        _isRefreshing = false;
       });
 
       if (hasAccess) {
         Logger.i('✅ Access restored — popping back to content');
         Navigator.of(context).pop({'subscriptionActivated': true});
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Subscription activated! Access granted.'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-        );
+        _showA4USuccessToast(context);
         return;
       }
 
@@ -470,10 +424,10 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Subscription status updated'),
-          backgroundColor: AppColors.primary,
+          backgroundColor: A4UColors.navy,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       );
@@ -482,14 +436,15 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
+          _isRefreshing = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('Error checking subscription access'),
-            backgroundColor: Colors.red,
+            backgroundColor: A4UColors.redInk,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
         );
@@ -505,22 +460,119 @@ class _SubscriptionExpiredScreenState extends State<SubscriptionExpiredScreen> {
   void _handleContactSupport() {
     Logger.i('📞 User requested support contact');
 
-    // TODO: Implement support contact flow (email, chat, etc.)
     showDialog(
       context: context,
-      builder:
-          (context) => AlertDialog(
-            title: const Text('Contact Support'),
-            content: const Text(
-              'Support contact information:\n\nEmail: support@aptitude4us.com\n\nWe\'ll respond within 24 hours.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('OK'),
-              ),
-            ],
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Contact support', style: A4UText.heading(19)),
+        content: Text(
+          'Support contact information:\n\nEmail: support@aptitude4us.com\n\nWe\'ll respond within 24 hours.',
+          style: A4UText.body(14, color: A4UColors.body, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('OK',
+                style: A4UText.body(14,
+                    color: A4UColors.navy, weight: FontWeight.w600)),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.icon,
+    required this.bg,
+    required this.fg,
+    required this.title,
+    required this.message,
+  });
+
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: A4UShadows.raised,
+      ),
+      child: Row(
+        children: [
+          A4UIconTile(
+            icon: icon,
+            iconSize: 22,
+            background: bg,
+            foreground: fg,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: A4UText.body(15, weight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(message, style: A4UText.body(13, color: A4UColors.muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PerksCard extends StatelessWidget {
+  const _PerksCard({required this.perks});
+  final List<String> perks;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: A4UColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('INCLUDED WITH YOUR PLAN', style: A4UText.overline()),
+          for (final p in perks) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: const BoxDecoration(
+                    color: A4UColors.tealSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    size: 15,
+                    color: A4UColors.tealText,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(p, style: A4UText.body(15))),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
