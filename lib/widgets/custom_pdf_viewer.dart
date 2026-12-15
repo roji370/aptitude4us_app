@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_pdfview/flutter_pdfview.dart';
 import 'package:open_file/open_file.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/logger.dart';
 
 class CustomPDFViewer extends StatefulWidget {
@@ -11,6 +13,10 @@ class CustomPDFViewer extends StatefulWidget {
   final bool showWatermark;
   /// Called once when the PDF renders successfully (for one-time-view tracking).
   final VoidCallback? onViewedCallback;
+  /// Called when the PDF is rendered with the total page count.
+  final void Function(int totalPages)? onTotalPagesKnown;
+  /// Called when the user navigates to a different page (0-indexed).
+  final void Function(int page)? onPageChanged;
 
   const CustomPDFViewer({
     super.key,
@@ -18,6 +24,8 @@ class CustomPDFViewer extends StatefulWidget {
     required this.userName,
     this.showWatermark = true,
     this.onViewedCallback,
+    this.onTotalPagesKnown,
+    this.onPageChanged,
   });
 
   @override
@@ -34,6 +42,10 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
   // Unique key to force PDFView rebuild on retry (works around iOS 26
   // platform-view lifecycle race where the native view isn't ready yet).
   Key _pdfViewKey = UniqueKey();
+  PDFViewController? _pdfViewController;
+  int _currentPage = 0;
+  int _totalPages = 0;
+  int? _scrubPage;
 
   @override
   void initState() {
@@ -123,6 +135,10 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
         _errorMessage = null;
         _isLoading = true;
         _pdfViewKey = UniqueKey();
+        _pdfViewController = null;
+        _currentPage = 0;
+        _totalPages = 0;
+        _scrubPage = null;
       });
     });
   }
@@ -183,6 +199,10 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
                                 _isLoading = true;
                                 _fileValidated = false;
                                 _pdfViewKey = UniqueKey();
+                                _pdfViewController = null;
+                                _currentPage = 0;
+                                _totalPages = 0;
+                                _scrubPage = null;
                               });
                               _validateFile();
                             },
@@ -212,7 +232,7 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
                     Logger.w(
                       "CustomPDFViewer: Invalid container dimensions: ${constraints.maxWidth} x ${constraints.maxHeight}",
                     );
-                    return const Center(child: CircularProgressIndicator());
+                    return _buildLoadingView();
                   }
 
                   // RepaintBoundary isolates the native platform view from
@@ -231,18 +251,50 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
                         defaultPage: 0,
                         fitPolicy: FitPolicy.WIDTH,
                         preventLinkNavigation: true,
+                        onViewCreated: (controller) {
+                          _pdfViewController = controller;
+                        },
                         onRender: (pages) {
                           Logger.i("PDF rendered successfully with $pages pages");
-                          setState(() {
-                            _isLoading = false;
-                          });
+                          if (mounted) {
+                            setState(() {
+                              _isLoading = false;
+                              if (pages != null && pages > 0) {
+                                _totalPages = pages;
+                                if (_currentPage >= pages) {
+                                  _currentPage = pages - 1;
+                                }
+                              }
+                            });
+                          }
                           // Reset retry count on success
                           _retryCount = 0;
+                          // Report total pages for progress tracking
+                          if (pages != null && widget.onTotalPagesKnown != null) {
+                            widget.onTotalPagesKnown!(pages);
+                          }
                           // One-time view: fire callback once on first successful render
                           if (!_hasCalledViewedCallback && widget.onViewedCallback != null) {
                             _hasCalledViewedCallback = true;
                             Logger.i('📄 PDF rendered – triggering one-time view callback');
                             widget.onViewedCallback!();
+                          }
+                        },
+                        onPageChanged: (page, total) {
+                          if (mounted) {
+                            setState(() {
+                              if (total != null && total > 0) {
+                                _totalPages = total;
+                              }
+                              if (page != null &&
+                                  page >= 0 &&
+                                  (_totalPages == 0 || page < _totalPages)) {
+                                _currentPage = page;
+                              }
+                            });
+                          }
+                          if (page != null && widget.onPageChanged != null) {
+                            widget.onPageChanged!(page);
                           }
                         },
                         onError: (error) {
@@ -281,7 +333,7 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
 
                   if (Platform.isIOS && _retryCount < _maxRetries) {
                     _retryRender();
-                    return const Center(child: CircularProgressIndicator());
+                    return _buildLoadingView();
                   }
 
                   return _buildFallbackErrorWidget(
@@ -296,11 +348,8 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
               },
             ),
 
-            // Loading indicator
-            if (_isLoading) Center(child: CircularProgressIndicator()),
-
             // Watermark overlay
-            if (widget.showWatermark)
+            if (widget.showWatermark && !_isLoading)
               Positioned.fill(
                 child: IgnorePointer(
                   child: Center(
@@ -320,9 +369,184 @@ class _CustomPDFViewerState extends State<CustomPDFViewer> {
                   ),
                 ),
               ),
+
+            // Accurate bottom page scroll indicator & page counter
+            if (!_isLoading && _errorMessage == null && _totalPages > 1)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 8,
+                child: _buildPageIndicator(),
+              ),
+
+            // Loading overlay matching image loading UI & black background
+            if (_isLoading) Positioned.fill(child: _buildLoadingView()),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildLoadingView() {
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      color: A4UColors.navyCard,
+      child: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+            SizedBox(height: 16),
+            Text(
+              'Loading PDF...',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  int _pageForOffset(double localDx, double trackWidth) {
+    if (trackWidth <= 0 || _totalPages <= 1) return 0;
+    final fraction = (localDx / trackWidth).clamp(0.0, 0.999999);
+    return (fraction * _totalPages).floor().clamp(0, _totalPages - 1);
+  }
+
+  void _jumpToPage(int page) {
+    if (_totalPages <= 0) return;
+    final clamped = page.clamp(0, _totalPages - 1);
+    if (clamped != _currentPage) {
+      setState(() {
+        _currentPage = clamped;
+      });
+    }
+    _pdfViewController?.setPage(clamped);
+  }
+
+  Widget _buildPageIndicator() {
+    final int displayPage = (_scrubPage ?? _currentPage).clamp(
+      0,
+      _totalPages - 1,
+    );
+    final bool isScrubbing = _scrubPage != null;
+
+    return GestureDetector(
+      // Absorb taps so interacting with the indicator doesn't toggle fullscreen.
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, trackConstraints) {
+                  final double trackWidth = trackConstraints.maxWidth;
+                  if (trackWidth <= 0) return const SizedBox.shrink();
+
+                  final double thumbWidth =
+                      (trackWidth / _totalPages).clamp(24.0, trackWidth);
+                  final double maxOffset = trackWidth - thumbWidth;
+                  final double progress =
+                      _totalPages > 1 ? displayPage / (_totalPages - 1) : 0.0;
+                  final double thumbLeft = maxOffset * progress;
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) {
+                      final target = _pageForOffset(
+                        details.localPosition.dx,
+                        trackWidth,
+                      );
+                      _jumpToPage(target);
+                    },
+                    onHorizontalDragStart: (details) {
+                      final target = _pageForOffset(
+                        details.localPosition.dx,
+                        trackWidth,
+                      );
+                      setState(() => _scrubPage = target);
+                    },
+                    onHorizontalDragUpdate: (details) {
+                      final target = _pageForOffset(
+                        details.localPosition.dx,
+                        trackWidth,
+                      );
+                      if (target != _scrubPage) {
+                        setState(() => _scrubPage = target);
+                      }
+                    },
+                    onHorizontalDragEnd: (_) {
+                      final target = _scrubPage;
+                      setState(() => _scrubPage = null);
+                      if (target != null) {
+                        _jumpToPage(target);
+                      }
+                    },
+                    onHorizontalDragCancel: () {
+                      setState(() => _scrubPage = null);
+                    },
+                    child: SizedBox(
+                      height: 20,
+                      child: Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [
+                          Container(
+                            height: 4,
+                            width: trackWidth,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          AnimatedPositioned(
+                            duration:
+                                isScrubbing
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 150),
+                            curve: Curves.easeOut,
+                            left: thumbLeft,
+                            top: 8,
+                            child: Container(
+                              width: thumbWidth,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              '${displayPage + 1} / $_totalPages',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

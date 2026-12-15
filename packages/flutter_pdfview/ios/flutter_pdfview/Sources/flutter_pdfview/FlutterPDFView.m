@@ -230,6 +230,9 @@
                     scrollView.delaysContentTouches = YES;
                     scrollView.canCancelContentTouches = YES;
                 }
+
+                // Hide inaccurate native scroll indicators (replaced by accurate Flutter page bar)
+                [self hideScrollIndicatorsInView:self->_pdfView];
             } @catch (NSException *exception) {
                 NSLog(@"Warning: Failed to configure PDF scroll view: %@", exception.reason);
             }
@@ -252,8 +255,10 @@
     //    after a short delay so internal subviews are set up.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self disableSelectionGesturesInView:self->_pdfView];
+        [self hideScrollIndicatorsInView:self->_pdfView];
     });
 
+    [self hideScrollIndicatorsInView:_pdfView];
     [self addSubview:_pdfView];
         
     return self;
@@ -261,6 +266,8 @@
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+
+    [self hideScrollIndicatorsInView:_pdfView];
 
     // Skip layout updates during scrolling to prevent conflicts
     if (_isScrolling) {
@@ -303,8 +310,16 @@
 - (void)setPage:(FlutterMethodCall*)call result:(FlutterResult)result {
     NSDictionary<NSString*, NSNumber*>* arguments = [call arguments];
     NSNumber* page = arguments[@"page"];
-    
-    [_pdfView goToPage: [_pdfView.document pageAtIndex: page.unsignedLongValue ]];
+
+    if (page != nil && _pdfView.document != nil) {
+        NSUInteger pageIndex = page.unsignedLongValue;
+        if (pageIndex < [_pdfView.document pageCount]) {
+            PDFPage* targetPage = [_pdfView.document pageAtIndex:pageIndex];
+            if (targetPage != nil) {
+                [_pdfView goToPage:targetPage];
+            }
+        }
+    }
     result([NSNumber numberWithBool: YES]);
 }
 
@@ -313,22 +328,49 @@
 }
 
 -(void)handlePageChanged:(NSNotification*)notification {
-    [_controller invokeChannelMethod:@"onPageChanged" arguments:@{@"page" : [NSNumber numberWithUnsignedLong: [_pdfView.document indexForPage: _pdfView.currentPage]], @"total" : [NSNumber numberWithUnsignedLong: [_pdfView.document pageCount]]}];
+    if (_pdfView.document == nil || _pdfView.currentPage == nil) {
+        return;
+    }
+    NSUInteger pageIndex = [_pdfView.document indexForPage: _pdfView.currentPage];
+    NSUInteger totalPages = [_pdfView.document pageCount];
+    if (pageIndex == NSNotFound) {
+        return;
+    }
+    [_controller invokeChannelMethod:@"onPageChanged" arguments:@{@"page" : [NSNumber numberWithUnsignedLong: pageIndex], @"total" : [NSNumber numberWithUnsignedLong: totalPages]}];
+
+    [self hideScrollIndicatorsInView:_pdfView];
 
     // PDFKit can lazily create internal views with new gesture recognizers
     // when pages change, so re-disable after each page transition.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self disableSelectionGesturesInView:self->_pdfView];
+        [self hideScrollIndicatorsInView:self->_pdfView];
     });
 }
 
 -(void)handleRenderCompleted: (NSNumber*)pages {
     [_controller invokeChannelMethod:@"onRender" arguments:@{@"pages" : pages}];
 
+    [self hideScrollIndicatorsInView:_pdfView];
+
     // Disable selection gestures once the document has finished rendering.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self disableSelectionGesturesInView:self->_pdfView];
+        [self hideScrollIndicatorsInView:self->_pdfView];
     });
+}
+
+/// Recursively hide native UIScrollView scroll indicators inside PDFView
+/// so our accurate Flutter page indicator is the sole page progress bar.
+- (void)hideScrollIndicatorsInView:(UIView *)view {
+    if ([view isKindOfClass:[UIScrollView class]]) {
+        UIScrollView *scrollView = (UIScrollView *)view;
+        scrollView.showsHorizontalScrollIndicator = NO;
+        scrollView.showsVerticalScrollIndicator = NO;
+    }
+    for (UIView *subview in view.subviews) {
+        [self hideScrollIndicatorsInView:subview];
+    }
 }
 
 #pragma mark - Text Selection Prevention
