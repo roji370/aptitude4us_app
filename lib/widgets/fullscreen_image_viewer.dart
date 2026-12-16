@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/logger.dart';
 
 /// A fullscreen image viewer with zoom, pan, and rotation capabilities
@@ -51,26 +52,6 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
       overlays: SystemUiOverlay.values,
     );
     super.dispose();
-  }
-
-  void _resetZoom() {
-    final Matrix4 currentMatrix = _transformationController.value;
-    final double currentScale = currentMatrix.getMaxScaleOnAxis();
-    
-    // If already close to identity scale, no need to animate
-    if ((currentScale - 1.0).abs() < 0.1) {
-      return;
-    }
-    
-    _animation = Matrix4Tween(
-      begin: currentMatrix,
-      end: Matrix4.identity(),
-    ).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
-    );
-    
-    _animationController.reset();
-    _animationController.forward();
   }
 
   void _onDoubleTap() {
@@ -132,28 +113,33 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
                       fit: BoxFit.contain,
                       loadingBuilder: (context, child, loadingProgress) {
                         if (loadingProgress == null) return child;
-                        return Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              CircularProgressIndicator(
-                                value: loadingProgress.expectedTotalBytes != null
-                                    ? loadingProgress.cumulativeBytesLoaded /
-                                        loadingProgress.expectedTotalBytes!
-                                    : null,
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
+                        return Container(
+                          width: double.infinity,
+                          height: double.infinity,
+                          color: A4UColors.navyCard,
+                          child: Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CircularProgressIndicator(
+                                  value: loadingProgress.expectedTotalBytes != null
+                                      ? loadingProgress.cumulativeBytesLoaded /
+                                          loadingProgress.expectedTotalBytes!
+                                      : null,
+                                  valueColor: const AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 16),
-                              const Text(
-                                'Loading image...',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
+                                const SizedBox(height: 16),
+                                const Text(
+                                  'Loading image...',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -239,7 +225,7 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
             ),
           ),
 
-          // Bottom controls
+          // Bottom controls and watermark
           Positioned(
             bottom: 0,
             left: 0,
@@ -256,68 +242,77 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
                 ),
               ),
               child: SafeArea(
+                top: false,
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 16.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildControlButton(
-                        icon: Icons.zoom_in,
-                        label: 'Zoom In',
-                        onPressed: () {
-                          HapticFeedback.mediumImpact();
-                          final Matrix4 currentMatrix = _transformationController.value;
-                          final double currentScale = currentMatrix.getMaxScaleOnAxis();
-                          if (currentScale < 5.0) {
-                            _transformationController.value = Matrix4.identity()
-                              ..scale(currentScale * 1.5);
-                          }
-                        },
-                      ),
-                      _buildControlButton(
-                        icon: Icons.zoom_out,
-                        label: 'Zoom Out',
-                        onPressed: () {
-                          HapticFeedback.mediumImpact();
-                          final Matrix4 currentMatrix = _transformationController.value;
-                          final double currentScale = currentMatrix.getMaxScaleOnAxis();
-                          if (currentScale > 0.1) {
-                            _transformationController.value = Matrix4.identity()
-                              ..scale(currentScale / 1.5);
-                          }
-                        },
-                      ),
-                      _buildControlButton(
-                        icon: Icons.center_focus_strong,
-                        label: 'Reset',
-                        onPressed: () {
-                          HapticFeedback.mediumImpact();
-                          _resetZoom();
-                        },
+                      // Watermark positioned above controls so it never overlaps buttons
+                      if (widget.userName.isNotEmpty)
+                        IgnorePointer(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 16),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.3),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                widget.userName,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w300,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _buildControlButton(
+                            icon: Icons.zoom_in,
+                            label: 'Zoom In',
+                            onPressed: () {
+                              HapticFeedback.mediumImpact();
+                              final Matrix4 currentMatrix =
+                                  _transformationController.value;
+                              final double currentScale =
+                                  currentMatrix.getMaxScaleOnAxis();
+                              if (currentScale < 5.0) {
+                                _transformationController.value =
+                                    Matrix4.identity()
+                                      ..scale(currentScale * 1.5);
+                              }
+                            },
+                          ),
+                          _buildControlButton(
+                            icon: Icons.zoom_out,
+                            label: 'Zoom Out',
+                            onPressed: () {
+                              HapticFeedback.mediumImpact();
+                              final Matrix4 currentMatrix =
+                                  _transformationController.value;
+                              final double currentScale =
+                                  currentMatrix.getMaxScaleOnAxis();
+                              if (currentScale > 0.1) {
+                                _transformationController.value =
+                                    Matrix4.identity()
+                                      ..scale(currentScale / 1.5);
+                              }
+                            },
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ),
-              ),
-            ),
-          ),
-
-          // Watermark (subtle in fullscreen)
-          Positioned(
-            bottom: 80,
-            right: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                widget.userName,
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w300,
                 ),
               ),
             ),
