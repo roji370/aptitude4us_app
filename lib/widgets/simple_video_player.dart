@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/logger.dart';
 import 'video_watermark.dart';
 import 'custom_video_progress_bar.dart';
@@ -19,6 +20,14 @@ class SimpleVideoPlayer extends StatefulWidget {
   /// When true, all seeking controls are disabled: progress bar dragging/tapping,
   /// skip ±10s buttons, and double-tap-to-skip. Used for one-time-view videos.
   final bool disableSeeking;
+  /// Progress tracking callbacks — forwarded to the VideoProgressTracker
+  /// managed by the parent ContentViewerScreen.
+  final void Function(double positionSeconds)? onProgressPosition;
+  final void Function(double positionSeconds)? onProgressPlay;
+  final VoidCallback? onProgressPause;
+  final void Function(double newPosition)? onProgressSeek;
+  /// Called when playback speed changes — scales segment tracker threshold.
+  final void Function(double speed)? onProgressSpeedChanged;
 
   const SimpleVideoPlayer({
     super.key,
@@ -30,6 +39,11 @@ class SimpleVideoPlayer extends StatefulWidget {
     this.existingController,
     this.onViewedCallback,
     this.disableSeeking = false,
+    this.onProgressPosition,
+    this.onProgressPlay,
+    this.onProgressPause,
+    this.onProgressSeek,
+    this.onProgressSpeedChanged,
   });
 
   @override
@@ -250,16 +264,19 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   void _togglePlayPause() {
     if (_controller == null || !_controller!.value.isInitialized) return;
 
+    final willPlay = !_controller!.value.isPlaying;
     setState(() {
-      if (_controller!.value.isPlaying) {
-        _controller!.pause();
-      } else {
+      if (willPlay) {
         _controller!.play();
+      } else {
+        _controller!.pause();
       }
     });
+    // Progress callbacks are fired by _handlePlaybackStateChange listener,
+    // which detects the state change on the next frame.
   }
 
-  static const List<double> _speedOptions = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 0.5, 0.75];
+  static const List<double> _speedOptions = [1.0, 1.25, 1.5, 1.75, 2.0, 0.5, 0.75];
 
   void _cycleSpeed() {
     if (_controller == null || !_controller!.value.isInitialized) return;
@@ -269,6 +286,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
       _playbackSpeed = _speedOptions[nextIndex];
       _controller!.setPlaybackSpeed(_playbackSpeed);
     });
+    widget.onProgressSpeedChanged?.call(_playbackSpeed);
     _showControlsTemporarily();
   }
 
@@ -301,16 +319,29 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
       }
     }
 
-    // Throttled rebuild: only call setState when the play/pause state changes
-    // or when the position advances by ≥1 second. This reduces rebuilds from
-    // ~30/sec (every frame tick) to ~1/sec while playing.
-    final posSeconds = _controller!.value.position.inSeconds;
+    // --- Progress tracking callbacks ---
+    final posSeconds = _controller!.value.position.inMilliseconds / 1000.0;
     final stateChanged = isPlaying != _lastPlayingState;
-    final positionAdvanced = posSeconds != _lastPositionSeconds;
-    
+    final positionAdvanced = _controller!.value.position.inSeconds != _lastPositionSeconds;
+
+    // Notify play/pause state changes
+    if (stateChanged) {
+      if (isPlaying) {
+        widget.onProgressPlay?.call(posSeconds);
+      } else {
+        widget.onProgressPause?.call();
+      }
+    }
+
+    // Notify position updates (every second)
+    if (positionAdvanced && isPlaying) {
+      widget.onProgressPosition?.call(posSeconds);
+    }
+
+    // Throttled rebuild
     if (stateChanged || positionAdvanced) {
       _lastPlayingState = isPlaying;
-      _lastPositionSeconds = posSeconds;
+      _lastPositionSeconds = _controller!.value.position.inSeconds;
       if (mounted) setState(() {});
     }
   }
@@ -359,6 +390,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
     final targetPosition = newPosition < Duration.zero ? Duration.zero : newPosition;
     
     _controller!.seekTo(targetPosition);
+    widget.onProgressSeek?.call(targetPosition.inMilliseconds / 1000.0);
     
     if (showFeedback) {
       _showSkipFeedback('- 10s');
@@ -380,6 +412,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
     final targetPosition = newPosition > duration ? duration : newPosition;
     
     _controller!.seekTo(targetPosition);
+    widget.onProgressSeek?.call(targetPosition.inMilliseconds / 1000.0);
     
     if (showFeedback) {
       _showSkipFeedback('+ 10s');
@@ -435,6 +468,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
             volume: _volume,
             isMuted: _isMuted,
             disableSeeking: widget.disableSeeking,
+            onProgressSpeedChanged: widget.onProgressSpeedChanged,
           );
         },
         transitionDuration: const Duration(milliseconds: 300),
@@ -591,6 +625,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
               activeThumbRadius: 8.0,
               onDragStart: _pauseControlsTimer,
               onDragEnd: _resumeControlsTimer,
+              onSeek: widget.onProgressSeek,
               disableSeeking: widget.disableSeeking,
             ),
           ),
@@ -676,7 +711,12 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   Widget build(BuildContext context) {
     if (!_isInitialized) {
       return Container(
-        color: Colors.black,
+        color: A4UColors.navyCard,
+        child: const Center(
+          child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+          ),
+        ),
       );
     }
 
@@ -789,6 +829,8 @@ class _FullscreenVideoPlayer extends StatefulWidget {
   final bool isMuted;
   /// When true, all seeking controls are disabled in fullscreen mode.
   final bool disableSeeking;
+  /// Called when playback speed changes in fullscreen.
+  final void Function(double speed)? onProgressSpeedChanged;
 
   const _FullscreenVideoPlayer({
     required this.sharedController,
@@ -800,6 +842,7 @@ class _FullscreenVideoPlayer extends StatefulWidget {
     required this.volume,
     required this.isMuted,
     this.disableSeeking = false,
+    this.onProgressSpeedChanged,
   });
 
   @override
@@ -1051,7 +1094,7 @@ class _FullscreenVideoPlayerState extends State<_FullscreenVideoPlayer>
     });
   }
 
-  static const List<double> _speedOptions = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 0.5, 0.75];
+  static const List<double> _speedOptions = [1.0, 1.25, 1.5, 1.75, 2.0, 0.5, 0.75];
 
   void _cycleSpeed() {
     if (!_controller.value.isInitialized) return;
@@ -1061,6 +1104,7 @@ class _FullscreenVideoPlayerState extends State<_FullscreenVideoPlayer>
       _playbackSpeed = _speedOptions[nextIndex];
       _controller.setPlaybackSpeed(_playbackSpeed);
     });
+    widget.onProgressSpeedChanged?.call(_playbackSpeed);
     _showControlsTemporarily();
   }
 
@@ -1522,7 +1566,12 @@ class _FullscreenVideoPlayerState extends State<_FullscreenVideoPlayer>
                 ],
               )
             : Container(
-                color: Colors.black,
+                color: A4UColors.navyCard,
+                child: const Center(
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                ),
               ),
       ),
     );

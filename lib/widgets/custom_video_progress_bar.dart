@@ -32,6 +32,9 @@ class CustomVideoProgressBar extends StatefulWidget {
   /// Called when the user finishes dragging the thumb (or cancels).
   /// Use this to restart the controls auto-hide timer in the parent.
   final VoidCallback? onDragEnd;
+  /// Called when the user seeks to a new position (drag-end or tap).
+  /// The argument is the target position in seconds.
+  final void Function(double positionSeconds)? onSeek;
   /// When true, the progress bar is display-only: dragging and tapping
   /// to seek are disabled. Used for one-time-view videos.
   final bool disableSeeking;
@@ -49,6 +52,7 @@ class CustomVideoProgressBar extends StatefulWidget {
     this.activeThumbRadius = 8.0,
     this.onDragStart,
     this.onDragEnd,
+    this.onSeek,
     this.disableSeeking = false,
   });
 
@@ -131,6 +135,10 @@ class _CustomVideoProgressBarState extends State<CustomVideoProgressBar>
         _dragValue = relativePosition; // keep bar at chosen position
       });
     }
+
+    // Notify parent of the seek target in seconds.
+    final targetMs = (duration.inMilliseconds * relativePosition);
+    widget.onSeek?.call(targetMs / 1000.0);
 
     try {
       await widget.controller.seekTo(duration * relativePosition);
