@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 import '../widgets/simple_video_player.dart';
-import '../widgets/learner_presence_video_wrapper.dart';
+// [DISABLED] Camera self-preview not needed.
+// import '../widgets/learner_presence_video_wrapper.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -13,6 +14,7 @@ import '../utils/responsive_helper.dart';
 import '../utils/accessibility_helper.dart';
 import '../widgets/adaptive_container.dart';
 import '../utils/logger.dart';
+import '../ui/a4u_theme.dart';
 import '../utils/app_colors.dart';
 import '../utils/content_state_manager.dart';
 
@@ -186,9 +188,7 @@ class _FullScreenPdfViewerState extends State<FullScreenPdfViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
     final isLandscape = ResponsiveHelper.isLandscape(context);
-    final bottomInset = mediaQuery.padding.bottom;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -203,10 +203,17 @@ class _FullScreenPdfViewerState extends State<FullScreenPdfViewer> {
               )
               : AppBar(
                 backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+                iconTheme: const IconThemeData(color: Colors.white),
+                actionsIconTheme: const IconThemeData(color: Colors.white),
+                systemOverlayStyle: SystemUiOverlayStyle.light,
                 elevation: 0,
-                title: const Text('PDF Document'),
+                title: const Text(
+                  'PDF Document',
+                  style: TextStyle(color: Colors.white),
+                ),
                 leading: IconButton(
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
                   onPressed: () => Navigator.of(context).pop(),
                   // Use a larger touch target for better accessibility
                   padding: EdgeInsets.zero,
@@ -217,7 +224,7 @@ class _FullScreenPdfViewerState extends State<FullScreenPdfViewer> {
                 ),
                 actions: [
                   IconButton(
-                    icon: const Icon(Icons.fullscreen),
+                    icon: const Icon(Icons.fullscreen, color: Colors.white),
                     onPressed: _toggleFullScreen,
                     // Use a larger touch target
                     padding: EdgeInsets.zero,
@@ -246,20 +253,6 @@ class _FullScreenPdfViewerState extends State<FullScreenPdfViewer> {
                   userName: widget.userName,
                 ),
               ),
-              // Show floating button based on screen state
-              if (!_isFullScreen)
-                Positioned(
-                  bottom: bottomInset + 20, // Respect device bottom inset
-                  right: 20,
-                  child: FloatingActionButton(
-                    backgroundColor: Colors.black.withAlpha(
-                      128,
-                    ), // 0.5 opacity = 128 alpha (255 * 0.5)
-                    onPressed: _toggleFullScreen,
-                    child: const Icon(Icons.fullscreen),
-                    heroTag: "pdf_fullscreen_btn", // Unique hero tag
-                  ),
-                ),
               // Show exit hint in fullscreen mode
               if (_isFullScreen)
                 Positioned(
@@ -1220,11 +1213,13 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
             width: double.infinity,
             height: double.infinity,
             color: Colors.black,
-            // Wrap the video with the learner-presence overlay so the student
-            // sees a small front-camera self-preview while the lecture plays.
-            child: LearnerPresenceVideoWrapper(
-              contentKey: content.id,
-              child: Center(
+            // [DISABLED] Learner-presence front-camera self-preview is not
+            // needed. To re-enable, wrap the Center below with:
+            //   LearnerPresenceVideoWrapper(contentKey: content.id, child: ...)
+            // child: LearnerPresenceVideoWrapper(
+            //   contentKey: content.id,
+            //   child: Center(
+            child: Center(
                 child: Builder(
                   builder: (context) {
                     // [DISABLED] Student progress tracking removed from the product.
@@ -1249,7 +1244,7 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
                     );
                   },
                 ),
-              ),
+            //   ),
             ),
           );
         }
@@ -1261,9 +1256,14 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
         }
 
         // Show loading while initializing
-        return const Center(
-          child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+        return Container(
+          width: double.infinity,
+          height: double.infinity,
+          color: A4UColors.navyCard,
+          child: const Center(
+            child: CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
           ),
         );
 
@@ -1299,7 +1299,7 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
               Container(
                 width: double.infinity,
                 height: double.infinity,
-                color: Colors.white,
+                color: A4UColors.navyCard,
                 child: CustomPDFViewer(
                   filePath: pdfPath,
                   userName: _userName,
@@ -1318,9 +1318,9 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
                 ),
               ),
 
-              // Floating fullscreen button
+              // Floating fullscreen button (positioned above the bottom page indicator)
               Positioned(
-                bottom: 16,
+                bottom: 52,
                 right: 16,
                 child: FloatingActionButton(
                   backgroundColor: AppColors.primary,
@@ -1438,36 +1438,28 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
           );
         }
 
-        // Show loading indicator while PDF is being prepared - UPDATED COLORS
-        return Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Loading PDF...',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+        // Match video/content loading UI and navy card background while PDF is being prepared
+        return Container(
+          width: double.infinity,
+          height: double.infinity,
+          color: A4UColors.navyCard,
+          child: const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Module: ${widget.module.title}',
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'This may take a moment depending on your connection',
-                style: TextStyle(color: Colors.white70, fontSize: 12),
-                textAlign: TextAlign.center,
-              ),
-            ],
+                SizedBox(height: 16),
+                Text(
+                  'Loading PDF...',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
 
@@ -1721,17 +1713,24 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
 
   /// Shown while the Firestore check is in flight (spinner + brief message).
   Widget _buildOneTimeViewCheckingPlaceholder() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CircularProgressIndicator(color: AppColors.primary),
-          SizedBox(height: 16),
-          Text(
-            'Verifying access…',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
-          ),
-        ],
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      color: A4UColors.navyCard,
+      child: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+            SizedBox(height: 16),
+            Text(
+              'Verifying access…',
+              style: TextStyle(color: Colors.white70, fontSize: 14),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1898,142 +1897,163 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
           );
         }
       },
-      child: Scaffold(
-        backgroundColor: Colors.grey[50],
-        // Proper system UI handling
-        extendBodyBehindAppBar: false,
-        extendBody: false,
-        appBar: AppBar(
-          backgroundColor: Colors.grey[50],
-          elevation: 0,
-          leading: widget.isExamOverviewMode
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.black),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-        title: Text(
-          widget.module.title,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: widget.filteredContentType?.toLowerCase() == 'video'
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: widget.filteredContentType?.toLowerCase() == 'video'
+              ? A4UColors.navyDeep
+              : A4UColors.bg,
+          extendBodyBehindAppBar: false,
+          extendBody: widget.filteredContentType?.toLowerCase() != 'video',
+          appBar: AppBar(
+            backgroundColor: widget.filteredContentType?.toLowerCase() == 'video'
+                ? A4UColors.navyDeep
+                : A4UColors.bg,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            leadingWidth: widget.isExamOverviewMode ? 0 : 64,
+            leading: widget.isExamOverviewMode
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(left: 16, top: 6, bottom: 6),
+                    child: A4USquareButton.back(
+                      dark: widget.filteredContentType?.toLowerCase() == 'video',
+                      outlined: widget.filteredContentType?.toLowerCase() != 'video',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+            centerTitle: widget.filteredContentType?.toLowerCase() == 'video',
+            title: Text(
+              widget.module.title,
+              style: widget.filteredContentType?.toLowerCase() == 'video'
+                  ? A4UText.body(14, color: A4UColors.mutedOnDark, weight: FontWeight.w500)
+                  : A4UText.heading(19),
+            ),
           ),
-        ),
-      ),
-      body: SafeArea(
-        child:
-            _isLoading
-                ? Center(child: const CircularProgressIndicator())
-                : FutureBuilder<List<ContentModel>>(
-                  future: _contentFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const CircularProgressIndicator(),
-                            const SizedBox(height: 20),
-                            Text(
-                              'Loading module content...',
-                              style: GoogleFonts.inter(
-                                fontSize:
-                                    ResponsiveHelper.isTablet(context)
-                                        ? 18
-                                        : 16,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ],
+          body: SafeArea(
+            child:
+                _isLoading
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          color: widget.filteredContentType?.toLowerCase() == 'video'
+                              ? A4UColors.tealBright
+                              : A4UColors.teal,
                         ),
-                      );
-                    }
-
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.error_outline,
-                              size: 48,
-                              color: Colors.red,
-                            ),
-                            const SizedBox(height: 16),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24.0,
-                              ),
-                              child: Text(
-                                'Error loading content: ${snapshot.error}',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.inter(
-                                  fontSize: 16,
-                                  color: Colors.red,
+                      )
+                    : FutureBuilder<List<ContentModel>>(
+                      future: _contentFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          final isDark = widget.filteredContentType?.toLowerCase() == 'video';
+                          return Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CircularProgressIndicator(
+                                  color: isDark ? A4UColors.tealBright : A4UColors.teal,
                                 ),
-                              ),
+                                const SizedBox(height: 20),
+                                Text(
+                                  'Loading module content...',
+                                  style: A4UText.body(
+                                    ResponsiveHelper.isTablet(context) ? 16 : 14,
+                                    color: isDark ? A4UColors.mutedOnDark : A4UColors.muted,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 16),
-                            ElevatedButton.icon(
-                              onPressed: _loadContent,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Try Again'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
-                              ),
+                          );
+                        }
+
+                        if (snapshot.hasError) {
+                          final isDark = widget.filteredContentType?.toLowerCase() == 'video';
+                          return Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.error_outline,
+                                  size: 48,
+                                  color: A4UColors.redInk,
+                                ),
+                                const SizedBox(height: 16),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24.0,
+                                  ),
+                                  child: Text(
+                                    'Error loading content: ${snapshot.error}',
+                                    textAlign: TextAlign.center,
+                                    style: A4UText.body(
+                                      15,
+                                      color: isDark ? Colors.white : A4UColors.redInk,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                ElevatedButton.icon(
+                                  onPressed: _loadContent,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Try Again'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isDark ? A4UColors.teal : A4UColors.navy,
+                                    foregroundColor: isDark ? A4UColors.tealInk : Colors.white,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      );
-                    }
+                          );
+                        }
 
-                    final contentList = snapshot.data ?? [];
-                    if (contentList.isEmpty) {
-                      return _buildEmptyContentState();
-                    }
+                        final contentList = snapshot.data ?? [];
+                        if (contentList.isEmpty) {
+                          return _buildEmptyContentState();
+                        }
 
-                    // Ensure current index is valid
-                    if (_currentContentIndex >= contentList.length) {
-                      _currentContentIndex = contentList.length - 1;
-                    }
+                        // Ensure current index is valid
+                        if (_currentContentIndex >= contentList.length) {
+                          _currentContentIndex = contentList.length - 1;
+                        }
 
-                    final currentContent = contentList[_currentContentIndex];
+                        final currentContent = contentList[_currentContentIndex];
 
-                    // Use adaptive container for orientation changes
-                    return OrientationLayout(
-                      portrait: _buildPortraitLayout(
-                        context,
-                        screenSize,
-                        safeAreaBottom,
-                        contentList,
-                        currentContent,
-                        ResponsiveHelper.isTablet(context),
-                      ),
-                      landscape: _buildLandscapeLayout(
-                        context,
-                        screenSize,
-                        safeAreaBottom,
-                        contentList,
-                        currentContent,
-                        ResponsiveHelper.isTablet(context),
-                      ),
-                    );
+                        // Use adaptive container for orientation changes
+                        return OrientationLayout(
+                          portrait: _buildPortraitLayout(
+                            context,
+                            screenSize,
+                            safeAreaBottom,
+                            contentList,
+                            currentContent,
+                            ResponsiveHelper.isTablet(context),
+                          ),
+                          landscape: _buildLandscapeLayout(
+                            context,
+                            screenSize,
+                            safeAreaBottom,
+                            contentList,
+                            currentContent,
+                            ResponsiveHelper.isTablet(context),
+                          ),
+                        );
+                      },
+                    ),
+          ),
+          bottomNavigationBar: widget.isExamOverviewMode ||
+                  widget.filteredContentType?.toLowerCase() == 'video'
+              ? null
+              : CustomBottomNavigation(
+                  selectedIndex: _selectedIndex,
+                  onTap: (index) {
+                    setState(() {
+                      _selectedIndex = index;
+                    });
+                    CustomBottomNavigation.handleNavigation(context, index);
                   },
                 ),
-      ),
-      bottomNavigationBar: widget.isExamOverviewMode
-        ? null
-        : CustomBottomNavigation(
-            selectedIndex: _selectedIndex,
-            onTap: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
-              CustomBottomNavigation.handleNavigation(context, index);
-            },
-          ),
+        ),
       ),
     );
   }
@@ -2047,52 +2067,104 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
     ContentModel currentContent,
     bool isTablet,
   ) {
+    final isVideo = currentContent.contentType.toLowerCase() == 'video';
+
+    if (isVideo) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Immersive dark player card
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: A4UColors.navyCard,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x73000000),
+                      blurRadius: 50,
+                      offset: Offset(0, 20),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(22),
+                  child: _buildContentView(currentContent),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              currentContent.title,
+              style: A4UText.heading(22, color: Colors.white, letterSpacing: -0.3),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                A4UPill(
+                  widget.course.title,
+                  background: const Color(0x242DD4BF),
+                  foreground: const Color(0xFF5EEAD4),
+                ),
+                A4UPill(
+                  'Video ${_currentContentIndex + 1} of ${contentList.length}',
+                  background: const Color(0x14FFFFFF),
+                  foreground: A4UColors.softOnDark,
+                ),
+                if (currentContent.isOneTimeView)
+                  const A4UPill(
+                    'One-time view',
+                    background: Color(0x33B42318),
+                    foreground: Color(0xFFFCA5A5),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     return Column(
       children: [
         // Content Title - Dynamic sizing
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxHeight: 80, // Increased height for longer titles
-            ),
+            constraints: const BoxConstraints(maxHeight: 80),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 currentContent.title,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                  height: 1.2, // Line height for better readability
-                ),
-                maxLines: 3, // Allow up to 3 lines
+                style: A4UText.heading(21, height: 1.2),
+                maxLines: 3,
                 overflow: TextOverflow.visible,
               ),
             ),
           ),
         ),
         const SizedBox(height: 16),
-        
+
         // Content Container - Takes remaining space
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
             child: Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                color: _getColorForContentType(currentContent.contentType),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: _getColorForContentType(currentContent.contentType).withOpacity(0.3),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: A4UColors.border),
+                boxShadow: A4UShadows.card,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(20),
                 child: _buildContentView(currentContent),
               ),
             ),
@@ -2457,7 +2529,7 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
         Container(
           width: double.infinity,
           height: double.infinity,
-          color: Colors.black,
+          color: A4UColors.navyCard,
           child: InteractiveViewer(
             panEnabled: true,
             scaleEnabled: true,
@@ -2479,7 +2551,7 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
                                   loadingProgress.expectedTotalBytes!
                               : null,
                           valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.primary,
+                            Colors.white,
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -2571,6 +2643,7 @@ class _ContentViewerScreenState extends State<ContentViewerScreen> with WidgetsB
     }
 
     return Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
