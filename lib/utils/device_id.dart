@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_info.dart';
 import 'logger.dart';
 
 /// Secure-storage key for the device ID.
@@ -214,7 +215,7 @@ Future<String> _getAndroidHardwareId(DeviceInfoPlugin deviceInfo) async {
 
 /// Get human-readable device information string using actual device details.
 Future<String> getDeviceInfoString() async {
-  const String appVersion = '1.2.2'; // From pubspec.yaml version
+  const String appVersion = AppInfo.appVersion; // From pubspec.yaml version
 
   try {
     final deviceInfo = DeviceInfoPlugin();
