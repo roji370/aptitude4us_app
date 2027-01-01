@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "963626043371",
-    "project_id": "apt4us-afb04",
-    "storage_bucket": "apt4us-afb04.firebasestorage.app"
+    "project_number": "607530537417",
+    "project_id": "apt4us-d93c0",
+    "storage_bucket": "apt4us-d93c0.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:963626043371:android:8c6b2d5cf23b802221fbae",
+        "mobilesdk_app_id": "1:607530537417:android:a06202dd51af4a7d0e1818",
         "android_client_info": {
           "package_name": "com.aptitude4us.academy"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAGgSfuDEbaIpYerS2D3o3K7UKNZZrwb4g"
+          "current_key": "AIzaSyB-6IXaqtiO8DUWa3TqfGAb-uXi9vTRQY8"
         }
       ],
       "services": {

@@ -28,58 +28,58 @@ class DefaultFirebaseOptions {
 
   // Web configuration
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyAOvAz4i5DBIvqY4kNGVXOE3iqgq1mbapU',
-    appId: '1:963626043371:web:deedca113df0f92f21fbae',
-    messagingSenderId: '963626043371',
-    projectId: 'apt4us-afb04',
-    authDomain: 'apt4us-afb04.firebaseapp.com',
-    storageBucket: 'apt4us-afb04.firebasestorage.app',
+    apiKey: 'AIzaSyAVNyKaevzrvV_GVgLg6tF1D2peeaW9CwE',
+    appId: '1:607530537417:web:718768bca02575820e1818',
+    messagingSenderId: '607530537417',
+    projectId: 'apt4us-d93c0',
+    authDomain: 'apt4us-d93c0.firebaseapp.com',
+    storageBucket: 'apt4us-d93c0.firebasestorage.app',
   );
 
   // Android configuration
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAGgSfuDEbaIpYerS2D3o3K7UKNZZrwb4g',
-    appId: '1:963626043371:android:8c6b2d5cf23b802221fbae',
-    messagingSenderId: '963626043371',
-    projectId: 'apt4us-afb04',
-    storageBucket: 'apt4us-afb04.firebasestorage.app',
+    apiKey: 'AIzaSyB-6IXaqtiO8DUWa3TqfGAb-uXi9vTRQY8',
+    appId: '1:607530537417:android:a06202dd51af4a7d0e1818',
+    messagingSenderId: '607530537417',
+    projectId: 'apt4us-d93c0',
+    storageBucket: 'apt4us-d93c0.firebasestorage.app',
   );
 
   // iOS configuration
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBCQj1-naA5C31B9LueBAy4f9FQpMKCjhI',
-    appId: '1:963626043371:ios:645e7c5b6ceee18321fbae',
-    messagingSenderId: '963626043371',
-    projectId: 'apt4us-afb04',
-    storageBucket: 'apt4us-afb04.firebasestorage.app',
-    iosBundleId: 'com.aptitude4us.academy',
+    apiKey: 'AIzaSyD3SfHJy0-5-TieG2UaRXkaySmL2Pm566g',
+    appId: '1:607530537417:ios:aaca419c7be0b5050e1818',
+    messagingSenderId: '607530537417',
+    projectId: 'apt4us-d93c0',
+    storageBucket: 'apt4us-d93c0.firebasestorage.app',
+    iosBundleId: 'com.aptitude4us.app',
   );
 
   // macOS configuration (uses same as iOS)
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyBCQj1-naA5C31B9LueBAy4f9FQpMKCjhI',
-    appId: '1:963626043371:ios:645e7c5b6ceee18321fbae',
-    messagingSenderId: '963626043371',
-    projectId: 'apt4us-afb04',
-    storageBucket: 'apt4us-afb04.firebasestorage.app',
-    iosBundleId: 'com.aptitude4us.academy',
+    apiKey: 'AIzaSyD3SfHJy0-5-TieG2UaRXkaySmL2Pm566g',
+    appId: '1:607530537417:ios:aaca419c7be0b5050e1818',
+    messagingSenderId: '607530537417',
+    projectId: 'apt4us-d93c0',
+    storageBucket: 'apt4us-d93c0.firebasestorage.app',
+    iosBundleId: 'com.aptitude4us.app',
   );
 
   // Windows configuration (uses web config as fallback)
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyAOvAz4i5DBIvqY4kNGVXOE3iqgq1mbapU',
-    appId: '1:963626043371:web:deedca113df0f92f21fbae',
-    messagingSenderId: '963626043371',
-    projectId: 'apt4us-afb04',
-    storageBucket: 'apt4us-afb04.firebasestorage.app',
+    apiKey: 'AIzaSyAVNyKaevzrvV_GVgLg6tF1D2peeaW9CwE',
+    appId: '1:607530537417:web:718768bca02575820e1818',
+    messagingSenderId: '607530537417',
+    projectId: 'apt4us-d93c0',
+    storageBucket: 'apt4us-d93c0.firebasestorage.app',
   );
 
   // Linux configuration (uses web config as fallback)
   static const FirebaseOptions linux = FirebaseOptions(
-    apiKey: 'AIzaSyAOvAz4i5DBIvqY4kNGVXOE3iqgq1mbapU',
-    appId: '1:963626043371:web:deedca113df0f92f21fbae',
-    messagingSenderId: '963626043371',
-    projectId: 'apt4us-afb04',
-    storageBucket: 'apt4us-afb04.firebasestorage.app',
+    apiKey: 'AIzaSyAVNyKaevzrvV_GVgLg6tF1D2peeaW9CwE',
+    appId: '1:607530537417:web:718768bca02575820e1818',
+    messagingSenderId: '607530537417',
+    projectId: 'apt4us-d93c0',
+    storageBucket: 'apt4us-d93c0.firebasestorage.app',
   );
 }
