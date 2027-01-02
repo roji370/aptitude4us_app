@@ -1,3 +1,6 @@
+# Firebase Analytics without advertising ID (IDFA) support - app does not use ads
+$FirebaseAnalyticsWithoutAdIdSupport = true
+
 # Use Git-based specs repo instead of CDN (avoids jsdelivr CDN failures)
 source 'https://github.com/CocoaPods/Specs.git'
 
