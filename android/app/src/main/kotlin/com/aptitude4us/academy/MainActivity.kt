@@ -118,10 +118,32 @@ class MainActivity : FlutterActivity() {
                 description = "General app notifications"
                 setShowBadge(true)
             }
+
+            val communityChannel = NotificationChannel(
+                "community_channel",
+                "Community Notifications",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifications for community chat messages"
+                enableVibration(true)
+                setShowBadge(true)
+            }
+
+            val pastQuestionsChannel = NotificationChannel(
+                "past_questions_channel",
+                "Past Questions Notifications",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifications for past questions discussions"
+                enableVibration(true)
+                setShowBadge(true)
+            }
             
             // Register the channels
             notificationManager.createNotificationChannel(chatChannel)
             notificationManager.createNotificationChannel(generalChannel)
+            notificationManager.createNotificationChannel(communityChannel)
+            notificationManager.createNotificationChannel(pastQuestionsChannel)
         }
     }
     

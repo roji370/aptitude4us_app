@@ -260,6 +260,10 @@ final class ScreenProtectionManager {
       // Also set the Firebase Messaging delegate
       Messaging.messaging().delegate = self
     }
+
+    // Register for APNs remote notifications explicitly (required when
+    // FirebaseAppDelegateProxyEnabled is false in Info.plist)
+    application.registerForRemoteNotifications()
     
     // Start the shared Flutter engine
     flutterEngine.run()
@@ -324,6 +328,23 @@ final class ScreenProtectionManager {
     }
   }
   
+  // Forward APNs device token to Firebase Messaging (FirebaseAppDelegateProxyEnabled is false)
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    Messaging.messaging().apnsToken = deviceToken
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    print("❌ Failed to register for remote notifications: \(error.localizedDescription)")
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+
   // Handle foreground notifications - This will show notifications even when app is in foreground
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
@@ -332,16 +353,15 @@ final class ScreenProtectionManager {
   ) {
     let userInfo = notification.request.content.userInfo
     
-    // Check if it's a chat notification
-    if let type = userInfo["type"] as? String, type == "chat" {
-      // For chat notifications, always show alert, badge, and sound
+    // Show banner, badge, and sound for all FCM notifications in foreground
+    if userInfo[AnyHashable("gcm.message_id")] != nil || userInfo["type"] != nil {
       if #available(iOS 14.0, *) {
         completionHandler([[.banner, .badge, .sound]])
       } else {
         completionHandler([[.alert, .badge, .sound]])
       }
     } else {
-      // For other notifications, let Firebase handle it with default behavior
+      // For local/plugin notifications, delegate to super
       super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
     }
   }
